@@ -24,6 +24,14 @@ PHASE 1 (complete and live) — Steps **1.1–1.5d, demo readiness D1–D9, and 
 
 ## Active task
 
+### Deploy post-demo protocol terminology to Oracle (IN PROGRESS)
+- Owner: Watson — authorized and started 2026-08-24.
+- Source: `d317b1a` on `main` (includes plan commit `6553b41`). Base production release: `92e8a37`.
+- Change surface: API + Web terminology/export code and documentation only. No dependency, environment, Prisma schema, migration, seed, or runtime-shape change. Existing `/agreement` API paths and `agreement` database enum remain unchanged.
+- Plan: verify clean/synchronized `main` and current production health; create release checkout from the GitHub source tarball and preserve the server-local `deploy/.env`; build `localhost/psa-api:d317b1a` and `localhost/psa-web:d317b1a`; preflight the candidate API against the live DB; recreate only `psa-api` and `psa-web` with the existing names, ports, network, restart policy, and file-backed log settings. Do not restart/recreate `psa-db`; do not run migrations or seed.
+- Verify: public SPA/API/DB and HTTP redirect; container/systemd/cron health; deployed bundle contains «Собрать протокол» and «Протокол партнёрской сессии» and no current-artifact «Собрать соглашение» label; authenticated smoke exports PDF and DOCX named `session-protocol-YYYY-MM-DD.*`, with matching internal document titles; clean up all temporary smoke data. Record exact release/images/result in this handoff and push a final documentation commit.
+- Rollback: recreate API/Web from retained `localhost/psa-api:92e8a37` and `localhost/psa-web:92e8a37`; DB rollback is not required because this release has no schema/data change.
+
 ### Post-demo terminology + documentation sync (COMPLETE, not deployed)
 - Owner: Watson — started 2026-08-24.
 - Goal: record the demo feedback as a durable product decision; rename the current user-facing/exported artifact from «партнёрское соглашение» to «протокол партнёрской сессии» without breaking the existing `/agreement` API contract or database enums; preserve a finished agreement as a future product goal.
