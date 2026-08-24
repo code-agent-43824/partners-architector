@@ -83,7 +83,8 @@ describe('renderAgreementHtml', () => {
         }),
       ]),
     );
-    expect(html).toContain('Принципы партнёрского соглашения');
+    expect(html).toContain('Протокол партнёрской сессии');
+    expect(html).toContain('Принципы партнёрских договорённостей');
     for (const principle of PRINCIPLES) {
       expect(html).toContain(principle.title.slice(0, 20));
     }

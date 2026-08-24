@@ -4,9 +4,9 @@ Software product for designing, establishing, and developing business partnershi
 
 ## Status
 
-Active development. The MVP requirements are specified in [docs/spec/psa-mvp.md](docs/spec/psa-mvp.md); see [HANDOFF.md](HANDOFF.md) for live status. The codebase is a pnpm monorepo. **Phase 0 (skeleton & infrastructure) is complete:** the stack — web (React SPA) + API (NestJS) + PostgreSQL/pgvector — runs via Docker Compose with auth/RBAC and the seeded methodology.
+Active development. The MVP requirements are specified in [docs/spec/psa-mvp.md](docs/spec/psa-mvp.md); see [HANDOFF.md](HANDOFF.md) for live status. The codebase is a pnpm monorepo. **Phases 0–1 and demo-readiness steps D1–D9 are complete and live:** the product supports partnership cases, guided 30-question sessions, captured and confirmed formulations, PDF/DOCX session protocols, and PESP result imports that highlight relevant discussion questions.
 
-Current public placeholder: <https://partners-architector.duckdns.org/>
+Current public deployment: <https://partners-architector.duckdns.org/>
 
 ## Development
 
@@ -16,7 +16,7 @@ Before making changes, read [AGENTS.md](AGENTS.md) — it defines the working ru
 
 - **Full stack (Docker):** `cp deploy/.env.example deploy/.env` (set `POSTGRES_PASSWORD` and `AUTH_JWT_SECRET`), then `docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build` and `… exec api pnpm --filter @psa/api db:seed`; open <http://localhost:8080>. Details and the deploy runbook: [deploy/README.md](deploy/README.md).
 - **Front-end dev:** start the database (and API), then `pnpm --filter @psa/web dev` — Vite serves the SPA at :5173 and proxies `/api` to the API at :3000.
-- **Committed e2e smoke:** `pnpm test:e2e` starts a disposable database through Docker/Podman Compose or plain Podman, runs migrations + seed, starts the API locally, and asserts auth/CSRF/isolation, partnerships, partners, sessions, scenario capture, sign-offs, versions, structured shares, and agreement assembly. Details: [tests/e2e/README.md](tests/e2e/README.md).
+- **Committed e2e smoke:** `pnpm test:e2e` starts a disposable database through Docker/Podman Compose or plain Podman, runs migrations + seed, starts the API locally, and asserts auth/CSRF/isolation, partnerships, partners, sessions, scenario capture, sign-offs, versions, structured shares, and protocol assembly. Details: [tests/e2e/README.md](tests/e2e/README.md).
 
 ## Deployment
 

@@ -48,7 +48,7 @@ export interface AgreementSummary {
   fullyConfirmed: number;
 }
 
-/** The fully assembled partnership agreement (DOC-1, minus the authority matrix). */
+/** The assembled partnership session protocol (internal name kept for API compatibility). */
 export interface AgreementDocument {
   partnershipName: string;
   participants: AgreementParticipant[];

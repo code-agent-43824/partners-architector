@@ -16,7 +16,7 @@ export interface ExportedFile {
 }
 
 /**
- * Server-side agreement export (FR-8.5, DOC-5): assemble (ownership enforced
+ * Server-side session-protocol export: assemble (ownership enforced
  * by AgreementService), render to PDF (headless Chromium) or DOCX, and log an
  * `export_record` row per successful export. MVP streams the file to the
  * browser without retaining it server-side (`file_path` stores the served
@@ -32,7 +32,7 @@ export class AgreementExportService {
 
   private filename(format: ExportFormat): string {
     const date = new Date().toISOString().slice(0, 10);
-    return `agreement-${date}.${format}`;
+    return `session-protocol-${date}.${format}`;
   }
 
   async exportPdf(user: AuthUser, partnershipId: string, sessionId: string): Promise<ExportedFile> {

@@ -1,6 +1,6 @@
 /**
  * Allowlist sanitizer for stored formulation HTML (TipTap StarterKit output)
- * before it is injected into the agreement document via dangerouslySetInnerHTML.
+ * before it is injected into the session protocol via dangerouslySetInnerHTML.
  *
  * Dependency-free: parses into a detached document (no scripts run on parse),
  * drops dangerous elements, unwraps unknown elements (keeping their text), and

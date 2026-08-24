@@ -10,7 +10,7 @@ import { AgreementService } from './agreement.service';
 function asDownload(file: ExportedFile): StreamableFile {
   return new StreamableFile(file.buffer, {
     type: file.contentType,
-    // Filename is ASCII-safe by construction (agreement-YYYY-MM-DD.ext).
+    // Filename is ASCII-safe by construction (session-protocol-YYYY-MM-DD.ext).
     disposition: `attachment; filename="${file.filename}"`,
   });
 }

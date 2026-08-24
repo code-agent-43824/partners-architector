@@ -12,11 +12,12 @@
   content caveat). This plan **re-sequences** spec §11: parts of Phase 4
   (assembly/export of the agreement) are pulled forward; Phase 2 (calculator)
   and Phase 3 (matrix) move to after the demo feedback.
-- **Status:** **D1–D5 live** (D5 deployed 2026-07-09 as api release
-  `109ff60`, web unchanged at `ceb9f86`). D5 includes the idempotent
-  `db:seed:demo`, demo script `docs/demo/demo-script.md`, and Dockerfile
-  browser-layer optimization; the live demo DB has one reference demo case.
-  **The demo can be scheduled (owner decisions O2/O5).**
+- **Status:** **D1–D9 live; demo completed by 2026-08-24.** Dmitry liked the
+  concept, especially PESP integration and highlighting affected discussion
+  questions. He was sceptical that captured answers alone can produce a ready
+  partnership agreement. Per ADR 0003, the current assembled artifact is now
+  called a **partnership session protocol**; a finished agreement remains a
+  future product direction.
 
 ## 1. Rationale (why this order)
 
@@ -68,15 +69,16 @@ an afterthought — it also happens to be the FR-3.2 navigation debt.
 - **Done when:** shares are captured structurally and render as a table (used
   by D3), while the block still supports free-text formulation.
 
-### D3 — Agreement assembly + print view (first tangible deliverable)
-- Server-assembled agreement (per DOC-1, minus matrix): title page (name,
+### D3 — Session protocol assembly + print view (first tangible deliverable)
+- Server-assembled session protocol (the implementation originally used the
+  agreement working name; ADR 0003 corrected the user-facing term): title page (name,
   participants, date, version, sign-off status) → «Принципы» (Appendix G
   seed) → 30 sections in method order (title + formulation + rationale;
   not-applicable blocks listed with reason) → shares table from D2.
 - Rendered as a document-styled page with print CSS — «Печать / сохранить в
   PDF» via the browser. Cyrillic-safe fonts.
 - **Done when:** one click on a completed session produces a printable
-  agreement a client could be handed.
+  protocol that records the session result.
 
 ### D4 — Server export: PDF + DOCX (§10)
 - Server-side generation per spec §7.3: PDF via headless Chromium
@@ -90,7 +92,7 @@ an afterthought — it also happens to be the FR-3.2 navigation debt.
   api image — image size grows materially; `docx`). Requires W5 (server-side
   HTML sanitization) to land first, since clause HTML is rendered into
   documents.
-- **Done when:** the same agreement downloads as PDF and DOCX with correct
+- **Done when:** the same protocol downloads as PDF and DOCX with correct
   Cyrillic and formatting from the TipTap editor.
 
 ### D5 — Demo kit
@@ -122,8 +124,9 @@ an afterthought — it also happens to be the FR-3.2 navigation debt.
 
 ## 4. After the demo
 
-Feedback drives the re-prioritization of the remaining spec phases; default
-order: Gritz Calculator (Phase 2) → Authority matrix (Phase 3) → legalization
+The first demo feedback is recorded in ADR 0003. Further feedback drives the
+re-prioritization of the remaining spec phases; default order: Gritz Calculator
+(Phase 2) → Authority matrix (Phase 3) → agreement drafting/legalization
 checklist (rest of Phase 4) → checks/lifecycle (Phase 5) → client portal
 (Phase 6) → AI/ASR (7–8). The Watson ops/security backlog (HANDOFF) proceeds
 in parallel throughout.

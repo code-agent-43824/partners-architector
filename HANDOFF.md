@@ -8,7 +8,7 @@ Any agent's session can stop at any time. This file is the single source of trut
 
 ## Current status
 
-PHASE 1 (complete and live) — Steps **1.1–1.5d are live** on the Oracle host (Podman/Caddy, `https://partners-architector.duckdns.org/`). The current live release checkout is commit `92e8a37`; active images are `localhost/psa-api:92e8a37` and `localhost/psa-web:92e8a37`. D7's additive `account.guided_mode` migration and D9's additive `test_import` migration are applied; `psa-db` and `psa_pgdata` were not recreated or restarted. The live question seed contains `mvp-draft-1` and `mvp-draft-2` (30 rows each); new sessions instantiate `mvp-draft-2`, existing sessions keep their old wording; the live reference partnership is assigned to `grits@partners-architector.local`. Phase 1 now covers partnership CRUD, partners, sessions, the 30-block scenario engine, formulation capture/autosave, partner sign-offs, formulation version history + rollback, the TipTap/ProseMirror rich formulation editor, and D9 compatibility-test result imports with scenario adaptation. Unit tests, local build checks, public health checks, and production feature smokes are green. **Development has been re-planned around a demo to Dmitry Gritz** (owner decision 2026-07-02): the **Demo readiness plan (D1–D5)** — session-day UX, manual shares input, agreement assembly + PDF/DOCX export, demo kit — is in `docs/plans/demo-readiness.md`; D6 adds the presentation design pass, D7 the guided onboarding, D8 the multi-step partnership card, and **D9 the ПЕСП compatibility-test import** (Gritz+Kibkalo released their partner-typing mini-app on 2026-08-13; owner decision 2026-08-18 — see the D9 task). **D1–D9 and W5 (server-side HTML sanitization) are live; W4 committed e2e smoke is in `pnpm test:e2e`; W6 local health cron is installed on Oracle.** The Watson backlog W1–W6 is complete; the demo can be scheduled (owner decisions O2/O5). The Gritz Calculator (Phase 2) and the authority matrix (Phase 3) move to **after** the demo feedback. Spec `docs/spec/psa-mvp.md`; plans `docs/plans/demo-readiness.md`, `docs/plans/pesp-compatibility-import.md`, `docs/plans/phase-1-cases-sessions-scenario-capture.md`; ADRs 0001, 0002.
+PHASE 1 (complete and live) — Steps **1.1–1.5d, demo readiness D1–D9, and Watson backlog W1–W6 are complete**. Production runs release `92e8a37` on the Oracle host (Podman/Caddy, `https://partners-architector.duckdns.org/`) with matching API/Web images; D7's `account.guided_mode` and D9's `test_import` migrations are applied. The product covers partnership CRUD, partners, sessions, the 30-block scenario engine, capture/autosave, sign-offs, version history/rollback, rich-text formulations, PDF/DOCX export, guided UX, and PESP imports with scenario adaptation. The live reference case belongs to `grits@partners-architector.local`; the database container/volume and existing seed sets remain intact. Unit tests, builds, public health checks, production smokes, backups, and health monitoring are green. **The demo with Dmitry Gritz has been completed:** the concept and especially PESP-driven question highlighting were received positively; the current exported artifact is now defined as a **partnership session protocol**, while a finished agreement remains a future direction (ADR 0003). Repository terminology changes are not yet deployed; production still shows the pre-ADR wording until a separate Watson rollout. Default remaining sequence: Phase 2 calculator → Phase 3 matrix → agreement drafting/legalization → Phases 5–8, subject to post-demo reprioritization. Spec `docs/spec/psa-mvp.md`; plans `docs/plans/demo-readiness.md`, `docs/plans/pesp-compatibility-import.md`; ADRs 0001–0003.
 
 ### Owner decisions (2026-06-22)
 - "First stage" = **Phase 0** (skeleton). Confirmed.
@@ -24,11 +24,13 @@ PHASE 1 (complete and live) — Steps **1.1–1.5d are live** on the Oracle host
 
 ## Active task
 
-### Post-demo terminology + documentation sync (IN PROGRESS)
+### Post-demo terminology + documentation sync (COMPLETE, not deployed)
 - Owner: Watson — started 2026-08-24.
 - Goal: record the demo feedback as a durable product decision; rename the current user-facing/exported artifact from «партнёрское соглашение» to «протокол партнёрской сессии» without breaking the existing `/agreement` API contract or database enums; preserve a finished agreement as a future product goal.
 - Documentation sync: update README current status, the D9 deploy status, demo/readiness wording, and stale HANDOFF resume/next-step text found during the repository audit.
 - Verification: focused rendering/i18n tests plus full format, lint, typecheck, unit tests, and build. Commit directly to `main`; deployment requires a separate Watson rollout task.
+- Result: accepted ADR 0003; all user-facing current-artifact labels and PDF/DOCX titles now say «Протокол партнёрской сессии»; exported filenames are `session-protocol-YYYY-MM-DD.*`. Existing `/agreement` routes, `Agreement*` symbols, and database enum values remain compatible. README, MVP spec 1.3, demo/PESP plans, demo script, e2e README, current status, backlog, and stale resume instructions are synchronized.
+- Verified: `format:check`, `lint`, `typecheck`, 161 unit tests (5 integration tests skipped without a test DB), and production builds all pass. Next step: if the owner requests rollout, open a separate Watson deploy task, rebuild API + Web, verify protocol labels and both export formats, and leave DB/schema/seed untouched.
 
 ### D9 — Импорт результатов теста совместимости ПЕСП (COMPLETE and live)
 - Owner: code-writing agent (Claude) — Plan committed: 2026-08-18; implemented and verified the same day. Full detail: `docs/plans/pesp-compatibility-import.md`.
@@ -277,7 +279,7 @@ Standing backlog from the owner (sourced from the 2026-07-02 CTO/PM review); wor
     - [x] 1.5b DONE: `PUT …/clauses/:id/signoffs/:partnerId {agreed}` upserts a `clause_signoff` (set/clear `signedAt`); clause list includes sign-offs; scenario page per-partner «согласен» checkboxes + «подтверждено всеми» badge. Owner-isolated (clause∈session, partner∈partnership). Unit tests + full-stack smoke. No schema change. (FR-4.3)
     - [x] 1.5c DONE: `clause_version` snapshot on the `agreed` transition, on explicit «save version» (`POST …/versions {note?}`), and before a restore (`POST …/versions/:id/restore`, non-destructive); `GET …/versions` history. Scenario page: per-block history toggle + «сохранить версию» + «откатить». Owner-isolated. Unit tests + full-stack smoke. No schema change. (FR-4.4)
     - [x] 1.5d DONE: TipTap/ProseMirror rich formulation editor (`@tiptap/react` + `starter-kit` + `pm`) replacing the textarea; `clause.text` is editor HTML (empty → `''`); toolbar bold/italic/list; version history/rollback round-trip the HTML. Browser-verified (login → type + bold → autosave persisted as HTML) + frozen-lockfile install & vite build verified. No migration/seed/API change. (§7.2)
-- How to resume: Phase 1 is complete and live. Development continues per the **demo-first re-plan** (owner decision 2026-07-02): next is step **D2** of `docs/plans/demo-readiness.md` (manual shares input); the Gritz Calculator (Phase 2) and matrix (Phase 3) come after the demo feedback. Watson works the remaining W-items in parallel. Reuse the scenario/clause + `assertCanAccessOwned` patterns; web via React Router + TanStack Query + the `/api` client. Bring up the dev stack per `deploy/README.md` (or `pnpm --filter @psa/api dev` + `pnpm --filter @psa/web dev` with the db in Docker/Podman).
+- How to resume: Phase 1 and D1–D9 are complete. Start the next owner-approved post-demo item from the backlog below; the default is Phase 2 (Gritz Calculator). Reuse the scenario/clause + `assertCanAccessOwned` patterns; web via React Router + TanStack Query + the `/api` client. Bring up the dev stack per `deploy/README.md`.
 
 ### Intermediate deploy — Phase 1.5c + 1.5d (version history + TipTap editor) to Oracle (COMPLETE)
 - Owner: Watson — Handoff committed: 2026-07-01; deployed: 2026-07-01
@@ -474,10 +476,10 @@ Base order = the phased critical path in spec §11 (core = Phases 0–6; AI 7 / 
 
 - **Phase 0** — Skeleton & infrastructure — DONE, live.
 - **Phase 1** — Cases, sessions, scenario engine, capture (§4.2–4.4) — DONE, live.
-- **Demo readiness D1–D5** — DONE and live. **Watson backlog W1–W6** — DONE.
-- **Демо Грицу и архитекторам** → feedback → re-prioritize the rest.
-- **Phase 2** — Gritz Calculator (§4.5, Appendix E) — after the demo (interim: manual shares input from D2).
-- **Phase 3** — Authority matrix (§4.6) — after the demo (owner may pull it earlier, decision O3).
+- **Demo readiness D1–D9** — DONE and live. **Watson backlog W1–W6** — DONE.
+- **Демо Грицу и архитекторам** — DONE; feedback recorded in ADR 0003.
+- **Phase 2** — Gritz Calculator (§4.5, Appendix E) — default next product phase (interim manual shares input from D2 is live).
+- **Phase 3** — Authority matrix (§4.6) — after Phase 2 unless reprioritized.
 - **Phase 4 (rest)** — Legalization checklist + its export CSV (§4.8 FR-8.3–8.4, §10 DOC-2).
 - **Phase 5** — Completeness checks + lifecycle/versions/diff (§4.7 FR-7.1, §4.9).
 - **Phase 6** — Client portal (§4.11).

@@ -12,7 +12,7 @@ PostgreSQL/pgvector database:
 4. asserts the critical product path: auth, registration gate, CSRF, ownership
    isolation, partnerships CRUD, partner cap/reorder, sessions, clause
    instantiation/status rules, capture, sign-offs, versions, structured shares,
-   and agreement assembly;
+   and session-protocol assembly;
 5. removes the Compose project and database volume.
 
 The suite requires Docker Compose, Podman Compose, or Podman. Set

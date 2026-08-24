@@ -36,7 +36,7 @@ function isElement(node: DomNode): boolean {
 }
 
 /**
- * DOCX rendering of the assembled agreement (`docx` is pure JS — no browser).
+ * DOCX rendering of the assembled session protocol (`docx` is pure JS — no browser).
  * The DOCX is the post-editable deliverable (architects polish it), so TipTap
  * formatting is preserved (DOC-4): bold/italic/strike runs, bullet and
  * numbered lists, headings. Formulation HTML is sanitized first (same W5
@@ -299,7 +299,7 @@ export function buildAgreementDocx(doc: AgreementDocument): Document {
   const children: (Paragraph | Table)[] = [
     new Paragraph({
       heading: HeadingLevel.TITLE,
-      children: [new TextRun('Партнёрское соглашение')],
+      children: [new TextRun('Протокол партнёрской сессии')],
     }),
     new Paragraph({
       heading: HeadingLevel.HEADING_1,
@@ -330,7 +330,7 @@ export function buildAgreementDocx(doc: AgreementDocument): Document {
     new Paragraph({
       heading: HeadingLevel.HEADING_1,
       spacing: { before: 240 },
-      children: [new TextRun('Принципы партнёрского соглашения')],
+      children: [new TextRun('Принципы партнёрских договорённостей')],
     }),
     ...doc.principles.flatMap((p, index) => [
       new Paragraph({

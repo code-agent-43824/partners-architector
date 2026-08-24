@@ -59,7 +59,7 @@ function readMeaning(data: unknown): AgreementMeaning | null {
 }
 
 /**
- * Assembles the partnership agreement (DOC-1, minus the authority matrix) from
+ * Assembles the partnership session protocol from
  * a session's clauses. Server-owned so the same document can later be exported
  * to PDF/DOCX server-side (D4). Scoped through the partnership owner (SEC-5).
  */

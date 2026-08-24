@@ -51,7 +51,7 @@ describe('AgreementExportService', () => {
     expect(assemble).toHaveBeenCalledWith(architect, 'p-1', 's-1');
     expect(renderPdf).toHaveBeenCalledOnce();
     expect(file.contentType).toBe('application/pdf');
-    expect(file.filename).toMatch(/^agreement-\d{4}-\d{2}-\d{2}\.pdf$/);
+    expect(file.filename).toMatch(/^session-protocol-\d{4}-\d{2}-\d{2}\.pdf$/);
     expect(prisma.exportRecord.create).toHaveBeenCalledWith({
       data: {
         sessionId: 's-1',
@@ -65,7 +65,7 @@ describe('AgreementExportService', () => {
   it('exports DOCX and logs an export_record', async () => {
     const file = await service.exportDocx(architect, 'p-1', 's-1');
     expect(file.buffer.subarray(0, 2).toString('latin1')).toBe('PK');
-    expect(file.filename).toMatch(/^agreement-\d{4}-\d{2}-\d{2}\.docx$/);
+    expect(file.filename).toMatch(/^session-protocol-\d{4}-\d{2}-\d{2}\.docx$/);
     expect(prisma.exportRecord.create).toHaveBeenCalledWith({
       data: {
         sessionId: 's-1',

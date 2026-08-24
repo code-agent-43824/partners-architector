@@ -75,7 +75,7 @@ describe('htmlToParagraphs', () => {
 });
 
 describe('agreementDocxBuffer', () => {
-  it('produces a valid docx containing the agreement content', async () => {
+  it('produces a valid docx containing the session protocol', async () => {
     const doc: AgreementDocument = {
       partnershipName: 'Кофейня «Третье место»',
       participants: [
@@ -132,7 +132,8 @@ describe('agreementDocxBuffer', () => {
     expect(buffer.subarray(0, 2).toString('latin1')).toBe('PK');
 
     const xml = extractDocumentXml(buffer);
-    expect(xml).toContain('Партнёрское соглашение');
+    expect(xml).toContain('Протокол партнёрской сессии');
+    expect(xml).toContain('Принципы партнёрских договорённостей');
     expect(xml).toContain('Кофейня «Третье место»');
     expect(xml).toContain('зафиксированы');
     expect(xml).not.toContain('alert(1)'); // sanitized before mapping

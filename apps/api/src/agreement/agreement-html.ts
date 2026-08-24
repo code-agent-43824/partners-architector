@@ -4,7 +4,7 @@ import { sanitizeClauseHtml } from '../scenario/html-sanitizer';
 import type { AgreementDocument, AgreementSection } from './agreement.types';
 
 /**
- * Standalone HTML rendering of the assembled agreement for the PDF export
+ * Standalone HTML rendering of the assembled session protocol for PDF export
  * (DOC-1, DOC-3 neutral professional template). Pure function: everything is
  * inlined (no external assets — the render context is offline), every plain
  * text field is escaped, and stored formulation HTML is passed through the
@@ -138,7 +138,7 @@ export function renderAgreementHtml(doc: AgreementDocument): string {
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<title>Партнёрское соглашение — ${escapeHtml(doc.partnershipName)}</title>
+<title>Протокол партнёрской сессии — ${escapeHtml(doc.partnershipName)}</title>
 <style>
   body { font-family: 'DejaVu Serif', 'Liberation Serif', Georgia, serif; color: #111; font-size: 11pt; line-height: 1.5; margin: 0; }
   h1 { font-size: 20pt; margin: 4pt 0 8pt; }
@@ -168,7 +168,7 @@ export function renderAgreementHtml(doc: AgreementDocument): string {
 </style>
 </head>
 <body>
-  <p class="kicker">Партнёрское соглашение · ${KIND_LABELS[doc.sessionKind] ?? escapeHtml(doc.sessionKind)}</p>
+  <p class="kicker">Протокол партнёрской сессии · ${KIND_LABELS[doc.sessionKind] ?? escapeHtml(doc.sessionKind)}</p>
   <h1>${escapeHtml(doc.partnershipName)}</h1>
   ${doc.sessionTitle ? `<p class="subtitle">${escapeHtml(doc.sessionTitle)}</p>` : ''}
   <table class="head-meta"><tbody>
@@ -178,7 +178,7 @@ export function renderAgreementHtml(doc: AgreementDocument): string {
     <tr><td class="label">Готовность</td><td>согласовано: ${doc.summary.agreed}/${doc.summary.applicable} · подтверждено всеми: ${doc.summary.fullyConfirmed}</td></tr>
   </tbody></table>
   ${draftNote}
-  <h2>Принципы партнёрского соглашения</h2>
+  <h2>Принципы партнёрских договорённостей</h2>
   <ol class="principles">${principles}</ol>
   <h2>Договорённости</h2>
   ${sections}
