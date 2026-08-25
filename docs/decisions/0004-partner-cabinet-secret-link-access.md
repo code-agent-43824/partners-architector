@@ -48,7 +48,9 @@ introduced for them later. This ADR narrows the questionnaire half only.
 - Anyone holding the link can read and edit that partner's questionnaire —
   the link must be treated as a secret; the UI says so where it is copied.
 - Tokens must never appear in logs, exports, or analytics; the architect UI
-  reveals a link only on demand.
+  reveals a link only on demand. The catch-all exception filter masks the
+  token segment of `/public/questionnaire/...` before logging or echoing a
+  request path (`redactPath`).
 - No e-mail delivery is required in the MVP: distribution is the architect's
   job (`FR-1.4` "по e-mail/защищённой ссылке" is satisfied by the link half).
 - Spec §4.11 is amended by this ADR for the questionnaire flow; the spec text

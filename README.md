@@ -4,7 +4,7 @@ Software product for designing, establishing, and developing business partnershi
 
 ## Status
 
-Active development. The MVP requirements are specified in [docs/spec/psa-mvp.md](docs/spec/psa-mvp.md); see [HANDOFF.md](HANDOFF.md) for live status. The codebase is a pnpm monorepo. **Phases 0–1 and demo-readiness steps D1–D9 are complete and live:** the product supports partnership cases, guided 30-question sessions, captured and confirmed formulations, PDF/DOCX session protocols, and PESP result imports that highlight relevant discussion questions.
+Active development. The MVP requirements are specified in [docs/spec/psa-mvp.md](docs/spec/psa-mvp.md); see [HANDOFF.md](HANDOFF.md) for live status. The codebase is a pnpm monorepo. **Phases 0–1 and demo-readiness steps D1–D9 are complete and live; D10 (partner cabinets) is built and awaiting deploy:** the product supports partnership cases, guided 30-question sessions, captured and confirmed formulations, PDF/DOCX session protocols, PESP result imports that highlight relevant discussion questions, and pre-session partner questionnaires opened by a secret link (ADR 0004).
 
 Current public deployment: <https://partners-architector.duckdns.org/>
 

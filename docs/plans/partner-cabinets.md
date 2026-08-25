@@ -1,6 +1,6 @@
 # D10 — Личные кабинеты партнёров (предсессионный опросник)
 
-**Status:** IN PROGRESS (plan committed before code, per AGENTS.md).
+**Status:** DONE 2026-08-25 (implemented + verified; awaiting Watson deploy — see the D10 deploy note in HANDOFF.md).
 **Owner request (2026-08-25):** следующий шаг — личные кабинеты партнёров,
 в том же стиле, что и кабинет архитектора, с подробным онбордингом. Главная
 цель кабинета — прохождение опросника: партнёр показывает, какие вопросы
