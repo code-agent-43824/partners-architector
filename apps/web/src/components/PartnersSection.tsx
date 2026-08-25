@@ -9,9 +9,18 @@ import {
   useReorderPartners,
   useUpdatePartner,
 } from '../partnerships/partnerHooks';
+import {
+  cabinetUrl,
+  type PartnerQuestionnaireStatus,
+  useQuestionnaireSummary,
+  useRotateInvite,
+} from '../partnerships/questionnaireHooks';
+import { ConfirmDialog } from './ConfirmDialog';
+import { inviteStateLabel } from './QuestionnaireStatus';
 
 export function PartnersSection({ partnershipId }: { partnershipId: string }) {
   const list = usePartners(partnershipId);
+  const invites = useQuestionnaireSummary(partnershipId);
   const add = useAddPartner(partnershipId);
   const remove = useRemovePartner(partnershipId);
   const reorder = useReorderPartners(partnershipId);
@@ -67,6 +76,7 @@ export function PartnersSection({ partnershipId }: { partnershipId: string }) {
             key={partner.id}
             partnershipId={partnershipId}
             partner={partner}
+            invite={invites.data?.partners.find((row) => row.partnerId === partner.id)}
             isFirst={index === 0}
             isLast={index === partners.length - 1}
             reordering={reorder.isPending}
@@ -124,6 +134,8 @@ export function PartnersSection({ partnershipId }: { partnershipId: string }) {
 interface PartnerRowProps {
   partnershipId: string;
   partner: Partner;
+  /** Questionnaire invite backing this partner's secret cabinet link (D10). */
+  invite?: PartnerQuestionnaireStatus;
   isFirst: boolean;
   isLast: boolean;
   reordering: boolean;
@@ -135,6 +147,7 @@ interface PartnerRowProps {
 function PartnerRow({
   partnershipId,
   partner,
+  invite,
   isFirst,
   isLast,
   reordering,
@@ -207,12 +220,18 @@ function PartnerRow({
   }
 
   return (
-    <li className="list-item">
+    <li className="list-item partner-item">
       <span className="partner-name">
         {partner.fullName}
         {partner.role ? <span className="muted"> · {partner.role}</span> : null}
         {partner.contact ? <span className="muted"> · {partner.contact}</span> : null}
+        {invite ? (
+          <span className={`${inviteStateLabel(invite).className} partner-poll-badge`}>
+            {inviteStateLabel(invite).label}
+          </span>
+        ) : null}
       </span>
+      {invite ? <CabinetLink partnershipId={partnershipId} invite={invite} /> : null}
       <div className="partner-actions">
         <button
           type="button"
@@ -240,5 +259,76 @@ function PartnerRow({
         </button>
       </div>
     </li>
+  );
+}
+
+/** The partner's secret cabinet link: revealed on demand, copyable, rotatable. */
+function CabinetLink({
+  partnershipId,
+  invite,
+}: {
+  partnershipId: string;
+  invite: PartnerQuestionnaireStatus;
+}) {
+  const rotate = useRotateInvite(partnershipId);
+  const [shown, setShown] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [confirmRotate, setConfirmRotate] = useState(false);
+  const url = cabinetUrl(invite.link);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard blocked (insecure context or denied) — reveal it to copy by hand.
+      setShown(true);
+    }
+  }
+
+  return (
+    <div className="partner-cabinet">
+      <div className="partner-cabinet-actions">
+        <span className="muted">{t('poll.link')}:</span>
+        <button type="button" className="link" onClick={() => void copy()}>
+          {copied ? t('poll.copied') : t('poll.copyLink')}
+        </button>
+        <button type="button" className="link" onClick={() => setShown((value) => !value)}>
+          {shown ? t('poll.hideLink') : t('poll.showLink')}
+        </button>
+        <button type="button" className="link" onClick={() => setConfirmRotate(true)}>
+          {t('poll.rotate')}
+        </button>
+      </div>
+      {shown ? (
+        <>
+          <input
+            className="partner-cabinet-url"
+            value={url}
+            readOnly
+            onFocus={(e) => e.target.select()}
+          />
+          <p className="muted partner-cabinet-hint">{t('poll.linkHint')}</p>
+        </>
+      ) : null}
+      {confirmRotate ? (
+        <ConfirmDialog
+          title={t('poll.rotate')}
+          message={t('poll.rotateConfirm')}
+          confirmLabel={t('poll.rotate')}
+          busy={rotate.isPending}
+          onCancel={() => setConfirmRotate(false)}
+          onConfirm={() =>
+            rotate.mutate(invite.partnerId, {
+              onSuccess: () => {
+                setConfirmRotate(false);
+                setShown(true);
+              },
+            })
+          }
+        />
+      ) : null}
+    </div>
   );
 }

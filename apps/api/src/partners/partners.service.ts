@@ -9,6 +9,7 @@ import type { Partner } from '@prisma/client';
 import type { AuthUser } from '../auth/auth.types';
 import { assertCanAccessOwned } from '../common/ownership';
 import { PrismaService } from '../prisma/prisma.service';
+import { QuestionnaireService } from '../questionnaire/questionnaire.service';
 import {
   type CreatePartnerDto,
   MAX_PARTNERS,
@@ -23,7 +24,10 @@ import {
  */
 @Injectable()
 export class PartnersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly questionnaire: QuestionnaireService,
+  ) {}
 
   async list(user: AuthUser, partnershipId: string): Promise<Partner[]> {
     await this.assertPartnershipAccess(user, partnershipId);
@@ -46,7 +50,7 @@ export class PartnersService {
       orderBy: { orderIndex: 'desc' },
       select: { orderIndex: true },
     });
-    return this.prisma.partner.create({
+    const partner = await this.prisma.partner.create({
       data: {
         partnershipId,
         fullName: dto.fullName,
@@ -55,6 +59,10 @@ export class PartnersService {
         orderIndex: last ? last.orderIndex + 1 : 0,
       },
     });
+    // D10: the partner's secret cabinet link exists from the moment they are
+    // added, so the architect can hand it over right away (ADR 0004).
+    await this.questionnaire.createInvite(partnershipId, partner.id);
+    return partner;
   }
 
   async update(

@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AuthUser } from '../auth/auth.types';
 import type { PrismaService } from '../prisma/prisma.service';
+import type { QuestionnaireService } from '../questionnaire/questionnaire.service';
 import { PartnersService } from './partners.service';
 
 const architect: AuthUser = {
@@ -46,11 +47,16 @@ function makePrisma() {
 
 describe('PartnersService', () => {
   let prisma: ReturnType<typeof makePrisma>;
+  let questionnaire: { createInvite: ReturnType<typeof vi.fn> };
   let service: PartnersService;
 
   beforeEach(() => {
     prisma = makePrisma();
-    service = new PartnersService(prisma as unknown as PrismaService);
+    questionnaire = { createInvite: vi.fn().mockResolvedValue({ id: 'inv-1' }) };
+    service = new PartnersService(
+      prisma as unknown as PrismaService,
+      questionnaire as unknown as QuestionnaireService,
+    );
   });
 
   function ownedBy(ownerAccountId: string) {

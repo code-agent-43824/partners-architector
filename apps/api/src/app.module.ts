@@ -9,6 +9,7 @@ import { HealthModule } from './health/health.module';
 import { PartnersModule } from './partners/partners.module';
 import { PartnershipsModule } from './partnerships/partnerships.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { QuestionnaireModule } from './questionnaire/questionnaire.module';
 import { ScenarioModule } from './scenario/scenario.module';
 import { TestImportModule } from './test-import/test-import.module';
 import { SessionsModule } from './sessions/sessions.module';
@@ -22,6 +23,7 @@ import { SessionsModule } from './sessions/sessions.module';
     PartnershipsModule,
     PartnersModule,
     SessionsModule,
+    QuestionnaireModule,
     ScenarioModule,
     TestImportModule,
     AgreementModule,

@@ -1885,3 +1885,282 @@ button.quiet:hover {
     gap: 0.35rem;
   }
 }
+
+/* ============ D10: partner cabinet + questionnaire overlay ============ */
+
+.partner-badge {
+  font-size: 0.85rem;
+}
+
+.cabinet-case {
+  margin-bottom: 0.2rem;
+  font-size: 0.9rem;
+}
+
+.cabinet-lead {
+  max-width: 62ch;
+}
+
+.cabinet-status-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.cabinet-status-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.progress-bar {
+  height: 8px;
+  margin: 0.8rem 0 0.5rem;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.progress-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.2s ease;
+}
+
+.cabinet-invalid h1 {
+  margin-top: 0;
+}
+
+.questionnaire-group {
+  margin-top: 1.6rem;
+}
+
+.questionnaire-group-title {
+  margin: 0 0 0.6rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.q-card {
+  margin-bottom: 0.8rem;
+}
+
+.q-card.marked {
+  border-left: 3px solid var(--accent);
+}
+
+.q-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+}
+
+.q-num {
+  font-family: Georgia, 'Times New Roman', serif;
+  color: var(--ink-3, var(--ink-2));
+  font-size: 0.95rem;
+}
+
+.q-title {
+  font-size: 1rem;
+}
+
+.q-prompt {
+  margin: 0.4rem 0 0.7rem;
+  font-size: 0.9rem;
+}
+
+.q-importance {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.6rem;
+}
+
+.zone-picker .zone-option.imp-low.selected {
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+
+.zone-picker .zone-option.imp-medium.selected {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.zone-picker .zone-option.imp-high.selected {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.q-answer textarea {
+  margin-top: 0.25rem;
+}
+
+.q-state {
+  min-height: 1.1rem;
+  margin: 0.35rem 0 0;
+  font-size: 0.82rem;
+}
+
+.questionnaire-submit {
+  margin-top: 1.6rem;
+}
+
+/* ---- architect side: readiness, links, per-question reactions ---- */
+
+.poll-readiness-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.poll-readiness-head h3 {
+  margin: 0;
+}
+
+.poll-readiness.warn {
+  border-left: 3px solid var(--warn);
+}
+
+.poll-rows {
+  list-style: none;
+  margin: 0.8rem 0 0.6rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.poll-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.poll-name {
+  font-weight: 600;
+}
+
+.poll-warning {
+  margin: 0;
+  color: var(--warn);
+  font-size: 0.9rem;
+}
+
+.partner-item {
+  flex-wrap: wrap;
+}
+
+.partner-poll-badge {
+  margin-left: 0.5rem;
+}
+
+.partner-cabinet {
+  flex-basis: 100%;
+  margin-top: 0.3rem;
+}
+
+.partner-cabinet-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  flex-wrap: wrap;
+  font-size: 0.85rem;
+}
+
+.partner-cabinet-url {
+  width: 100%;
+  margin-top: 0.4rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem;
+}
+
+.partner-cabinet-hint {
+  margin: 0.3rem 0 0;
+  font-size: 0.82rem;
+}
+
+.toc-item .toc-poll {
+  margin-left: 0.3rem;
+  font-size: 0.72rem;
+  color: var(--warn);
+  white-space: nowrap;
+}
+
+.compat-banner-score {
+  margin-left: auto;
+  padding-left: 0.9rem;
+  white-space: nowrap;
+}
+
+.poll-callout {
+  margin: 0.9rem 0;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--line-strong);
+  border-left-width: 4px;
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+
+.poll-callout-title {
+  margin: 0 0 0.45rem;
+  font-weight: 600;
+  font-size: 0.88rem;
+  color: var(--ink-2);
+}
+
+.poll-callout ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.poll-partner {
+  font-weight: 600;
+}
+
+.imp-chip {
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin-right: 0.4rem;
+  border-radius: 2px;
+  background: var(--line-strong);
+  vertical-align: middle;
+}
+
+.imp-chip.imp-high {
+  background: var(--warn);
+}
+
+.imp-chip.imp-medium {
+  background: var(--accent);
+}
+
+.poll-answer {
+  margin: 0.2rem 0 0 1rem;
+  font-size: 0.88rem;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 720px) {
+  .compat-banner-score {
+    margin-left: 0;
+    padding-left: 0;
+    flex-basis: 100%;
+  }
+}

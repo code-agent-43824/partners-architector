@@ -29,7 +29,8 @@ async function main(): Promise<void> {
     console.log(
       `Demo seed complete: ${result.email} / ${DEMO_PARTNERSHIP_NAME} — ` +
         `${result.clauses} clauses (${result.agreed} agreed), ${result.signoffs} sign-offs, ` +
-        `${result.versions} versions. Session ${result.sessionId}.`,
+        `${result.versions} versions, ${result.questionnaires} partner questionnaires. ` +
+        `Session ${result.sessionId}.`,
     );
   } finally {
     await prisma.$disconnect();

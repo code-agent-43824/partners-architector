@@ -4,6 +4,9 @@ import { ProtectedRoute } from './auth/ProtectedRoute';
 import { AppLayout } from './components/AppLayout';
 import { AgreementPage } from './pages/AgreementPage';
 import { LoginPage } from './pages/LoginPage';
+import { CabinetPage } from './pages/partner/CabinetPage';
+import { PartnerLayout } from './pages/partner/PartnerLayout';
+import { QuestionnairePage } from './pages/partner/QuestionnairePage';
 import { AboutStep } from './pages/partnership/AboutStep';
 import { CompatibilityStep } from './pages/partnership/CompatibilityStep';
 import { PartnershipLayout } from './pages/partnership/PartnershipLayout';
@@ -17,6 +20,11 @@ export function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      {/* Partner cabinet (D10): opened by a secret link, no account (ADR 0004). */}
+      <Route path="/q/:token" element={<PartnerLayout />}>
+        <Route index element={<CabinetPage />} />
+        <Route path="questionnaire" element={<QuestionnairePage />} />
+      </Route>
       <Route
         element={
           <ProtectedRoute>

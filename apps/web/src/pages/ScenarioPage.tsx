@@ -27,6 +27,12 @@ import {
 } from '../partnerships/clauseHooks';
 import { useTestImports } from '../partnerships/compatHooks';
 import { usePartners } from '../partnerships/partnerHooks';
+import {
+  highImportanceCount,
+  type QuestionnaireReaction,
+  reactionsByQuestion,
+  useQuestionnaireReactions,
+} from '../partnerships/questionnaireHooks';
 
 const STATUSES: ClauseStatus[] = [
   'not_started',
@@ -47,6 +53,12 @@ const statusLabelKey: Record<ClauseStatus, TranslationKey> = {
 };
 
 const OPEN_HEAVY_EXCLUDED: ClauseStatus[] = ['agreed', 'not_applicable'];
+
+const importanceLabelKey: Record<'low' | 'medium' | 'high', TranslationKey> = {
+  low: 'questionnaire.importance.low',
+  medium: 'questionnaire.importance.medium',
+  high: 'questionnaire.importance.high',
+};
 
 // Methodology blocks with structured capture (spec §4.5): №5 final shares
 // (FR-5.7), №6 «смысл долей» flags (FR-5.8).
@@ -91,6 +103,7 @@ export function ScenarioPage() {
   const query = useClauses(partnershipId, sessionId);
   const partnersQuery = usePartners(partnershipId);
   const testImports = useTestImports(partnershipId);
+  const questionnaire = useQuestionnaireReactions(partnershipId);
   const clauses = query.data;
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -100,6 +113,8 @@ export function ScenarioPage() {
     () => attentionByQuestion(activeImport(testImports.data)?.payload),
     [testImports.data],
   );
+  // D10: what each partner said about a question in the pre-session questionnaire.
+  const reactions = useMemo(() => reactionsByQuestion(questionnaire.data), [questionnaire.data]);
 
   // Resolve the focused block (default: the first) from the loaded list.
   const selectedIndex = useMemo(() => {
@@ -183,6 +198,7 @@ export function ScenarioPage() {
   }
 
   const selected = clauses[selectedIndex];
+  const pesp = activeImport(testImports.data)?.payload ?? null;
 
   return (
     <>
@@ -198,6 +214,12 @@ export function ScenarioPage() {
         <p className="compat-banner">
           <span className="zone-chip zone-yellow" aria-hidden="true" />
           {t('compat.adaptedBanner')} — {t('compat.adaptedCount')}: {attention.size}
+          {pesp?.score !== undefined ? (
+            <span className="compat-banner-score">
+              {t('poll.pespScore')}: <strong>{Math.round(pesp.score)}</strong>
+              {pesp.level ? ` · ${t('poll.pespLevel')} ${pesp.level}` : ''}
+            </span>
+          ) : null}
         </p>
       ) : null}
       <p>
@@ -243,6 +265,14 @@ export function ScenarioPage() {
                         />
                       ) : null;
                     })()}
+                    {(() => {
+                      const flagged = highImportanceCount(reactions.get(clause.question.number));
+                      return flagged > 0 ? (
+                        <span className="toc-poll" title={t('poll.tocImportant')}>
+                          ★{flagged}
+                        </span>
+                      ) : null;
+                    })()}
                   </button>
                 ))}
               </div>
@@ -281,6 +311,7 @@ export function ScenarioPage() {
               clause={selected}
               partners={partners}
               attention={attention.get(selected.question.number)}
+              reactions={reactions.get(selected.question.number)}
             />
           </div>
         </div>
@@ -298,11 +329,20 @@ interface ClauseCardProps {
   partners: Partner[];
   /** Compatibility-test zones mapped to this block (D9), red first. */
   attention?: AttentionZone[];
+  /** What partners said about this question in the questionnaire (D10). */
+  reactions?: QuestionnaireReaction[];
 }
 
 type Dialog = { kind: 'na' } | { kind: 'restore'; versionId: string } | null;
 
-function ClauseCard({ partnershipId, sessionId, clause, partners, attention }: ClauseCardProps) {
+function ClauseCard({
+  partnershipId,
+  sessionId,
+  clause,
+  partners,
+  attention,
+  reactions,
+}: ClauseCardProps) {
   const update = useUpdateClause(partnershipId, sessionId);
   const flush = useFlushClause(partnershipId, sessionId);
   const signoff = useSetSignoff(partnershipId, sessionId);
@@ -445,6 +485,31 @@ function ClauseCard({ partnershipId, sessionId, clause, partners, attention }: C
             ))}
           </ul>
           <p className="muted compat-callout-hint">{t('compat.calloutHint')}</p>
+        </div>
+      ) : null}
+
+      {reactions && reactions.length > 0 ? (
+        <div className="poll-callout">
+          <p className="poll-callout-title">{t('poll.blockTitle')}</p>
+          <ul>
+            {reactions.map((reaction) => (
+              <li key={reaction.partnerId}>
+                <span
+                  className={`imp-chip imp-${reaction.importance ?? 'none'}`}
+                  aria-hidden="true"
+                />
+                <span className="poll-partner">{reaction.partnerName}</span>
+                {reaction.importance ? (
+                  <span className="muted"> — {t(importanceLabelKey[reaction.importance])}</span>
+                ) : null}
+                {reaction.text ? (
+                  <p className="poll-answer">{reaction.text}</p>
+                ) : (
+                  <p className="poll-answer muted">{t('poll.noAnswer')}</p>
+                )}
+              </li>
+            ))}
+          </ul>
         </div>
       ) : null}
 

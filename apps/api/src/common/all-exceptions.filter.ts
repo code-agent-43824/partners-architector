@@ -9,6 +9,18 @@ import {
 import { HttpAdapterHost } from '@nestjs/core';
 
 /**
+ * Secret partner-cabinet tokens travel in the path (ADR 0004), and knowing one
+ * is full authorization — so they must never reach a log file or an error
+ * envelope. Everything after `/public/questionnaire/` is masked.
+ */
+export function redactPath(path: string): string {
+  return path.replace(
+    /(\/public\/questionnaire\/)[^/?#]+/,
+    (_match, prefix: string) => `${prefix}***`,
+  );
+}
+
+/**
  * Catch-all filter that renders every error as a consistent JSON envelope and
  * logs server-side failures. Platform-agnostic via the HTTP adapter.
  */
@@ -25,7 +37,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const status =
       exception instanceof HttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
 
-    const path = httpAdapter.getRequestUrl(ctx.getRequest()) as string;
+    const path = redactPath(httpAdapter.getRequestUrl(ctx.getRequest()) as string);
     const body = {
       statusCode: status,
       timestamp: new Date().toISOString(),

@@ -4,8 +4,10 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { MIN_PARTNERS } from '../../api/partners';
 import type { Session, SessionKind } from '../../api/sessions';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { QuestionnaireStatus } from '../../components/QuestionnaireStatus';
 import { t, type TranslationKey } from '../../i18n';
 import { usePartners } from '../../partnerships/partnerHooks';
+import { useQuestionnaireSummary } from '../../partnerships/questionnaireHooks';
 import {
   useCompleteSession,
   useCreateSession,
@@ -42,11 +44,13 @@ export function SessionsStep() {
   const start = useStartSession(partnershipId);
   const complete = useCompleteSession(partnershipId);
   const remove = useDeleteSession(partnershipId);
+  const questionnaire = useQuestionnaireSummary(partnershipId);
 
   const [kind, setKind] = useState<SessionKind>('initial');
   const [title, setTitle] = useState('');
   const [baselineSessionId, setBaselineSessionId] = useState('');
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [confirmStart, setConfirmStart] = useState<Session | null>(null);
 
   const sessions = list.data ?? [];
   const partnerCount = partners.data?.length ?? 0;
@@ -57,8 +61,20 @@ export function SessionsStep() {
     return `/partnerships/${partnershipId}/sessions/${sessionId}`;
   }
 
-  function onStart(session: Session) {
+  function startNow(session: Session) {
     start.mutate(session.id, { onSuccess: () => navigate(scenarioPath(session.id)) });
+  }
+
+  /**
+   * D10: warn before working on the questions when the pre-session
+   * questionnaire is not in yet — the architect decides, nothing is blocked.
+   */
+  function onStart(session: Session) {
+    if (questionnaire.data?.incomplete) {
+      setConfirmStart(session);
+      return;
+    }
+    startNow(session);
   }
 
   function onCreate(event: FormEvent) {
@@ -81,6 +97,7 @@ export function SessionsStep() {
   return (
     <section>
       {partnerCount < MIN_PARTNERS ? <p className="muted">{t('sessions.needPartners')}</p> : null}
+      <QuestionnaireStatus partnershipId={partnershipId} />
       {list.isLoading ? <p className="muted">{t('common.loading')}</p> : null}
       {list.isError ? <p className="error">{t('common.error')}</p> : null}
       {list.data && sessions.length === 0 ? <p className="muted">{t('sessions.empty')}</p> : null}
@@ -174,6 +191,21 @@ export function SessionsStep() {
         {reviewWithoutBaseline ? <p className="muted">{t('sessions.baselineHint')}</p> : null}
         {create.isError ? <p className="error">{t('common.error')}</p> : null}
       </form>
+
+      {confirmStart ? (
+        <ConfirmDialog
+          title={t('poll.startAnyway')}
+          message={t('poll.startAnywayConfirm')}
+          confirmLabel={t('poll.startConfirmYes')}
+          busy={start.isPending}
+          onCancel={() => setConfirmStart(null)}
+          onConfirm={() => {
+            const session = confirmStart;
+            setConfirmStart(null);
+            startNow(session);
+          }}
+        />
+      ) : null}
 
       {deleteId ? (
         <ConfirmDialog

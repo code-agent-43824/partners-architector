@@ -6,6 +6,7 @@ import {
   DEMO_CLAUSES,
   DEMO_PARTNERS,
   DEMO_PESP_REPORT,
+  DEMO_QUESTIONNAIRES,
   DEMO_VERSIONS,
   DEMO_VERSIONS_BLOCK,
 } from './demo';
@@ -94,6 +95,35 @@ describe('demo seed data', () => {
     expect(DEMO_VERSIONS_BLOCK).toBe(2);
     expect(DEMO_VERSIONS).toHaveLength(2);
     expect(DEMO_VERSIONS[0]!.minutesAgo).toBeGreaterThan(DEMO_VERSIONS[1]!.minutesAgo);
+  });
+
+  it('demo questionnaires cover submitted / partial / untouched (D10)', () => {
+    expect(DEMO_QUESTIONNAIRES).toHaveLength(DEMO_PARTNERS.length);
+    expect(DEMO_QUESTIONNAIRES.map((sheet) => sheet.status)).toEqual([
+      'submitted',
+      'opened',
+      'sent',
+    ]);
+
+    for (const sheet of DEMO_QUESTIONNAIRES) {
+      const marked = [...sheet.high, ...sheet.medium, ...sheet.low];
+      expect(new Set(marked).size, `partner ${sheet.partnerIndex}`).toBe(marked.length);
+      for (const number of marked) {
+        expect(number).toBeGreaterThanOrEqual(1);
+        expect(number).toBeLessThanOrEqual(30);
+      }
+      for (const [number, text] of Object.entries(sheet.answers)) {
+        expect(marked, `answer on unmarked block ${number}`).toContain(Number(number));
+        expect(text.trim()).not.toBe('');
+      }
+    }
+
+    // The fully submitted sheet covers every block; the partial one does not.
+    const [full, partial, untouched] = DEMO_QUESTIONNAIRES;
+    expect([...full!.high, ...full!.medium, ...full!.low]).toHaveLength(30);
+    expect([...partial!.high, ...partial!.medium, ...partial!.low].length).toBeLessThan(30);
+    expect([...untouched!.high, ...untouched!.medium, ...untouched!.low]).toHaveLength(0);
+    expect(Object.keys(untouched!.answers)).toHaveLength(0);
   });
 
   it('ПЕСП demo report parses as psa-pesp-v0 and flags the hard blocks (D9)', () => {

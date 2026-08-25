@@ -162,6 +162,15 @@ enum QuestionnaireInviteStatus {
   @@map("questionnaire_invite_status")
 }
 
+/** How important a partner considers a question (D10 pre-session questionnaire). */
+enum QuestionnaireImportance {
+  low
+  medium
+  high
+
+  @@map("questionnaire_importance")
+}
+
 enum ClientArtifactKind {
   agreement
   legalization
@@ -451,6 +460,8 @@ model QuestionnaireInvite {
   token         String                    @unique
   status        QuestionnaireInviteStatus @default(sent)
   questionIds   String[]                  @default([]) @map("question_ids")
+  openedAt      DateTime?                 @map("opened_at")
+  submittedAt   DateTime?                 @map("submitted_at")
   createdAt     DateTime                  @default(now()) @map("created_at")
   updatedAt     DateTime                  @updatedAt @map("updated_at")
 
@@ -464,17 +475,19 @@ model QuestionnaireInvite {
 }
 
 model QuestionnaireAnswer {
-  id          String    @id @default(uuid()) @db.Uuid
-  inviteId    String    @map("invite_id") @db.Uuid
-  questionId  String    @map("question_id") @db.Uuid
+  id          String                   @id @default(uuid()) @db.Uuid
+  inviteId    String                   @map("invite_id") @db.Uuid
+  questionId  String                   @map("question_id") @db.Uuid
   text        String?
-  submittedAt DateTime? @map("submitted_at")
+  importance  QuestionnaireImportance?
+  submittedAt DateTime?                @map("submitted_at")
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @updatedAt @map("updated_at")
 
   invite   QuestionnaireInvite @relation(fields: [inviteId], references: [id], onDelete: Cascade)
   question Question            @relation(fields: [questionId], references: [id], onDelete: Restrict)
 
+  @@unique([inviteId, questionId])
   @@index([inviteId])
   @@map("questionnaire_answer")
 }

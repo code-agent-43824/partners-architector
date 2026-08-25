@@ -2,7 +2,7 @@
 /* global URL, console, fetch, process, FormData, Blob */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import net from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -615,6 +615,58 @@ async function runApiAssertions(baseUrl) {
   await userA.delete(`/partnerships/${partnershipId}/test-imports/${junkUpload.payload.id}`);
   const importsAfterDelete = await userA.get(`/partnerships/${partnershipId}/test-imports`);
   assert.equal(importsAfterDelete.payload.length, 1);
+
+  // D10: partner cabinets — secret-link questionnaire (ADR 0004).
+  const readiness = await userA.get(`/partnerships/${partnershipId}/questionnaire`);
+  assert.equal(readiness.payload.partners.length, partners.length);
+  assert.equal(readiness.payload.incomplete, true);
+  const firstPartner = readiness.payload.partners[0];
+  assert.match(firstPartner.link, /^\/q\/[A-Za-z0-9_-]{43}$/);
+  assert.equal(firstPartner.status, 'sent');
+  await userB.get(`/partnerships/${partnershipId}/questionnaire`, 403);
+
+  const cabinetToken = firstPartner.link.replace('/q/', '');
+  const anonymous = apiClient(baseUrl);
+  const cabinet = await anonymous.get(`/public/questionnaire/${cabinetToken}`);
+  assert.equal(cabinet.payload.partnerName, firstPartner.fullName);
+  assert.equal(cabinet.payload.questions.length, 30);
+  assert.equal(cabinet.payload.status, 'opened');
+  await anonymous.get('/public/questionnaire/not-a-real-token', 404);
+
+  const firstQuestionId = cabinet.payload.questions[0].id;
+  const marked = await anonymous.patch(
+    `/public/questionnaire/${cabinetToken}/answers/${firstQuestionId}`,
+    { importance: 'high', text: '  Мой вариант  ' },
+  );
+  assert.equal(marked.payload.marked, 1);
+  assert.equal(marked.payload.answered, 1);
+  assert.equal(marked.payload.questions[0].text, 'Мой вариант');
+  await anonymous.patch(
+    `/public/questionnaire/${cabinetToken}/answers/${randomUUID()}`,
+    { importance: 'high' },
+    404,
+  );
+  const submitted = await anonymous.post(`/public/questionnaire/${cabinetToken}/submit`, undefined);
+  assert.equal(submitted.payload.status, 'submitted');
+
+  const reactions = await userA.get(`/partnerships/${partnershipId}/questionnaire/reactions`);
+  assert.equal(reactions.payload.length, 1);
+  assert.equal(reactions.payload[0].importance, 'high');
+  assert.equal(reactions.payload[0].questionNumber, 1);
+  assert.equal(reactions.payload[0].partnerName, firstPartner.fullName);
+  await userB.get(`/partnerships/${partnershipId}/questionnaire/reactions`, 403);
+
+  const rotated = await userA.post(
+    `/partnerships/${partnershipId}/questionnaire/${firstPartner.partnerId}/rotate`,
+    undefined,
+  );
+  assert.notEqual(rotated.payload.link, firstPartner.link);
+  await anonymous.get(`/public/questionnaire/${cabinetToken}`, 404);
+  const rotatedCabinet = await anonymous.get(
+    `/public/questionnaire/${rotated.payload.link.replace('/q/', '')}`,
+  );
+  // Rotating the link keeps the answers already given.
+  assert.equal(rotatedCabinet.payload.marked, 1);
 
   await userA.delete(`/partnerships/${partnershipId}`);
   await userA.delete(`/partnerships/${tooSmallPartnership.payload.id}`);

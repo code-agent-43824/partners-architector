@@ -2,10 +2,14 @@ import {
   ClauseStatus,
   PartnershipTag,
   type PrismaClient,
+  QuestionnaireImportance,
+  QuestionnaireInviteStatus,
   Role,
   SessionKind,
   SessionStatus,
 } from '@prisma/client';
+
+import { createInviteToken } from '../questionnaire/dto';
 
 import { QUESTION_SET_VERSION } from './questions';
 
@@ -353,6 +357,60 @@ export const DEMO_PESP_REPORT = {
   ],
 } as const;
 
+/**
+ * Demo questionnaires (D10): partner 1 submitted everything, partner 2 is
+ * halfway through, partner 3 has not opened the link — so the readiness panel
+ * shows all three states and the scenario shows real partner reactions.
+ */
+export interface DemoQuestionnaire {
+  /** Index into DEMO_PARTNERS. */
+  partnerIndex: number;
+  status: QuestionnaireInviteStatus;
+  /** Block numbers marked «очень важно». */
+  high: number[];
+  /** Block numbers marked «важно». */
+  medium: number[];
+  /** Block numbers marked «не важно». */
+  low: number[];
+  /** Own answers by block number. */
+  answers: Record<number, string>;
+}
+
+export const DEMO_QUESTIONNAIRES: DemoQuestionnaire[] = [
+  {
+    partnerIndex: 0,
+    status: QuestionnaireInviteStatus.submitted,
+    high: [5, 9, 15, 20, 25, 29],
+    medium: [2, 6, 8, 10, 11, 14, 16, 21, 22, 24, 26, 27, 30],
+    low: [1, 3, 4, 7, 12, 13, 17, 18, 19, 23, 28],
+    answers: {
+      5: 'Доли поровну не хочу: вклад деньгами и временем у нас разный. Предлагаю считать по вкладу.',
+      9: 'Убытки первого года готов закрывать пропорционально доле, но с потолком — дальше только общим решением.',
+      20: 'Если упрёмся — берём паузу на неделю и зовём внешнего человека, которому доверяем все трое.',
+      25: 'Хочу заранее знать формулу оценки доли при выходе, а не договариваться в момент ссоры.',
+    },
+  },
+  {
+    partnerIndex: 1,
+    status: QuestionnaireInviteStatus.opened,
+    high: [2, 5, 20, 24],
+    medium: [6, 10, 15, 21],
+    low: [1, 3, 12, 13],
+    answers: {
+      2: 'Для меня это дело жизни, а не проект на три года. Важно, чтобы это совпадало у всех.',
+      24: 'Мне тяжело работать в постоянной неопределённости — прошу это учитывать в моей «инструкции».',
+    },
+  },
+  {
+    partnerIndex: 2,
+    status: QuestionnaireInviteStatus.sent,
+    high: [],
+    medium: [],
+    low: [],
+    answers: {},
+  },
+];
+
 export interface DemoSeedResult {
   email: string;
   partnershipId: string;
@@ -362,6 +420,7 @@ export interface DemoSeedResult {
   signoffs: number;
   versions: number;
   testImports: number;
+  questionnaires: number;
 }
 
 export async function seedDemo(
@@ -521,6 +580,59 @@ export async function seedDemo(
     },
   });
 
+  // D10: three partner cabinets in three different states.
+  const questionIdByNumber = new Map(questions.map((question) => [question.number, question.id]));
+  for (const sheet of DEMO_QUESTIONNAIRES) {
+    const partner = partners[sheet.partnerIndex]!;
+    const submittedAt =
+      sheet.status === QuestionnaireInviteStatus.submitted
+        ? new Date(now - 26 * 60 * 60 * 1000)
+        : null;
+    const openedAt =
+      sheet.status === QuestionnaireInviteStatus.sent ? null : new Date(now - 28 * 60 * 60 * 1000);
+    const invite = await prisma.questionnaireInvite.create({
+      data: {
+        partnershipId: partnership.id,
+        partnerId: partner.id,
+        token: createInviteToken(),
+        status: sheet.status,
+        openedAt,
+        submittedAt,
+      },
+    });
+
+    const marks: [number[], QuestionnaireImportance][] = [
+      [sheet.high, QuestionnaireImportance.high],
+      [sheet.medium, QuestionnaireImportance.medium],
+      [sheet.low, QuestionnaireImportance.low],
+    ];
+    const byNumberImportance = new Map<number, QuestionnaireImportance>();
+    for (const [numbers, importance] of marks) {
+      for (const number of numbers) {
+        byNumberImportance.set(number, importance);
+      }
+    }
+    const touched = new Set<number>([
+      ...byNumberImportance.keys(),
+      ...Object.keys(sheet.answers).map(Number),
+    ]);
+    for (const number of touched) {
+      const questionId = questionIdByNumber.get(number);
+      if (!questionId) {
+        continue;
+      }
+      await prisma.questionnaireAnswer.create({
+        data: {
+          inviteId: invite.id,
+          questionId,
+          importance: byNumberImportance.get(number) ?? null,
+          text: sheet.answers[number] ?? null,
+          submittedAt,
+        },
+      });
+    }
+  }
+
   return {
     email,
     partnershipId: partnership.id,
@@ -530,5 +642,6 @@ export async function seedDemo(
     signoffs,
     versions,
     testImports: 1,
+    questionnaires: DEMO_QUESTIONNAIRES.length,
   };
 }
