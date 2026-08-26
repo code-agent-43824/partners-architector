@@ -1,6 +1,6 @@
 # D10 — Личные кабинеты партнёров (предсессионный опросник)
 
-**Status:** DONE 2026-08-25 (implemented + verified; awaiting Watson deploy — see the D10 deploy note in HANDOFF.md).
+**Status:** DONE and live (implemented + verified 2026-08-25; deployed by Watson 2026-08-26 as release `1c7cc5c` — see the D10 deploy note in HANDOFF.md).
 **Owner request (2026-08-25):** следующий шаг — личные кабинеты партнёров,
 в том же стиле, что и кабинет архитектора, с подробным онбордингом. Главная
 цель кабинета — прохождение опросника: партнёр показывает, какие вопросы
