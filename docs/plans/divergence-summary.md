@@ -1,6 +1,6 @@
 # D11 — Визуализация сводки расхождений позиций (FR-11.4)
 
-**Status:** IN PROGRESS (plan committed before code, per AGENTS.md).
+**Status:** DONE 2026-08-26 (implemented + verified; awaiting Watson deploy — see the D11 deploy note in HANDOFF.md).
 **Owner request (2026-08-26):** «продумай и добавь визуализацию сводки
 расхождения позиций». Данные для неё уже собираются с D10: по каждому из
 30 вопросов методики партнёр ставит важность и может дать свой вариант
