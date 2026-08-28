@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom';
+
 import { t } from '../i18n';
 import type { PartnerQuestionnaireStatus } from '../partnerships/questionnaireHooks';
 import { useQuestionnaireSummary } from '../partnerships/questionnaireHooks';
@@ -58,6 +60,11 @@ export function QuestionnaireStatus({ partnershipId }: { partnershipId: string }
 
       <p className={data.incomplete ? 'poll-warning' : 'muted'}>
         {data.incomplete ? t('poll.incomplete') : t('poll.allReady')}
+      </p>
+      <p className="poll-summary-link">
+        <Link className="link" to={`/partnerships/${partnershipId}/compatibility`}>
+          {t('diverge.openLink')}
+        </Link>
       </p>
     </section>
   );

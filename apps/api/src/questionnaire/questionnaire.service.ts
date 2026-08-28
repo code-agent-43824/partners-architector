@@ -10,6 +10,7 @@ import type { AuthUser } from '../auth/auth.types';
 import { assertCanAccessOwned } from '../common/ownership';
 import { PrismaService } from '../prisma/prisma.service';
 import { QUESTION_SET_VERSION } from '../seed/questions';
+import { buildDivergenceSummary, type DivergenceSummary } from './divergence';
 import { createInviteToken, type SaveAnswerDto } from './dto';
 import type {
   CabinetView,
@@ -145,6 +146,46 @@ export class QuestionnaireService {
         importance: answer.importance,
         text: answer.text,
       }));
+  }
+
+  /**
+   * D11 (FR-11.4): where partner positions diverge. Computed server-side so
+   * the screen works without an open session and can later feed the protocol.
+   */
+  async divergences(user: AuthUser, partnershipId: string): Promise<DivergenceSummary> {
+    await this.assertPartnershipAccess(user, partnershipId);
+    const [partners, questions, answers] = await Promise.all([
+      this.prisma.partner.findMany({
+        where: { partnershipId },
+        orderBy: { orderIndex: 'asc' },
+        select: { id: true, fullName: true },
+      }),
+      this.prisma.question.findMany({
+        where: { questionSetVersion: QUESTION_SET_VERSION },
+        orderBy: { orderIndex: 'asc' },
+        select: { id: true, number: true, title: true, category: true, isSensitive: true },
+      }),
+      this.prisma.questionnaireAnswer.findMany({
+        where: { invite: { partnershipId } },
+        select: {
+          questionId: true,
+          importance: true,
+          text: true,
+          invite: { select: { partnerId: true } },
+        },
+      }),
+    ]);
+
+    return buildDivergenceSummary({
+      partners,
+      questions,
+      answers: answers.map((answer) => ({
+        questionId: answer.questionId,
+        partnerId: answer.invite.partnerId,
+        importance: answer.importance,
+        text: answer.text,
+      })),
+    });
   }
 
   // ---------------- Public (token-only) side — ADR 0004 ----------------

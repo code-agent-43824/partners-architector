@@ -18,8 +18,22 @@ const PID = 'p-1';
 const TOKEN = 'secret-token';
 
 const QUESTIONS = [
-  { id: 'q-1', number: 1, title: 'Состав совладельцев', prompt: 'Кто', category: 'Партнёрский' },
-  { id: 'q-2', number: 2, title: 'Зачем партнёрам бизнес', prompt: null, category: 'Партнёрский' },
+  {
+    id: 'q-1',
+    number: 1,
+    title: 'Состав совладельцев',
+    prompt: 'Кто',
+    category: 'Партнёрский',
+    isSensitive: false,
+  },
+  {
+    id: 'q-2',
+    number: 2,
+    title: 'Зачем партнёрам бизнес',
+    prompt: null,
+    category: 'Партнёрский',
+    isSensitive: false,
+  },
 ];
 
 function makePrisma() {
@@ -86,6 +100,32 @@ describe('QuestionnaireService', () => {
       await expect(service.rotate(architect, PID, 'partner-1')).rejects.toBeInstanceOf(
         ForbiddenException,
       );
+      await expect(service.divergences(architect, PID)).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it('divergences read the case questionnaire and classify it (D11)', async () => {
+      ownedBy(architect.id);
+      prisma.partner.findMany.mockResolvedValue([
+        { id: 'partner-1', fullName: 'Иван' },
+        { id: 'partner-2', fullName: 'Мария' },
+      ]);
+      prisma.questionnaireAnswer.findMany.mockResolvedValue([
+        {
+          questionId: 'q-1',
+          importance: 'high',
+          text: 'По вкладу',
+          invite: { partnerId: 'partner-1' },
+        },
+        { questionId: 'q-1', importance: 'low', text: null, invite: { partnerId: 'partner-2' } },
+        { questionId: 'q-2', importance: 'medium', text: null, invite: { partnerId: 'partner-1' } },
+      ]);
+
+      const summary = await service.divergences(architect, PID);
+
+      expect(summary.questions).toHaveLength(QUESTIONS.length);
+      expect(summary.questions[0]).toMatchObject({ number: 1, level: 'strong', spread: 2 });
+      expect(summary.questions[1]).toMatchObject({ number: 2, level: 'insufficient' });
+      expect(summary.totals).toMatchObject({ strong: 1, respondingPartners: 2 });
     });
 
     it('creates missing invites for partners added before D10', async () => {

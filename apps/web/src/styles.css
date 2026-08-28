@@ -2164,3 +2164,328 @@ button.quiet:hover {
     flex-basis: 100%;
   }
 }
+
+/* ============ D11: divergence summary (positions map) ============ */
+
+.diverge-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.diverge-head h3 {
+  margin: 0;
+}
+
+.diverge-totals {
+  list-style: none;
+  display: flex;
+  gap: 1.4rem;
+  flex-wrap: wrap;
+  margin: 0.9rem 0 0.5rem;
+  padding: 0;
+  font-size: 0.85rem;
+  color: var(--ink-2);
+}
+
+.diverge-totals li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+}
+
+.diverge-count {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--ink-2);
+}
+
+.diverge-count.strong {
+  color: var(--danger);
+}
+
+.diverge-count.moderate {
+  color: var(--warn);
+}
+
+.diverge-count.aligned {
+  color: var(--ok);
+}
+
+.diverge-method {
+  margin: 0.2rem 0 1.1rem;
+  font-size: 0.82rem;
+  max-width: 78ch;
+}
+
+.diverge-section-title {
+  margin: 1.3rem 0 0.5rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.diverge-matrix-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.diverge-matrix-head .diverge-section-title {
+  margin-top: 0.4rem;
+}
+
+.diverge-matrix-wrap {
+  overflow-x: auto;
+}
+
+.diverge-matrix {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.diverge-matrix th,
+.diverge-matrix td {
+  padding: 0.22rem 0.4rem;
+  text-align: center;
+  border-bottom: 1px solid var(--line);
+}
+
+.diverge-matrix thead th {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  border-bottom: 1px solid var(--line-strong);
+  white-space: nowrap;
+}
+
+.diverge-matrix .diverge-q-col,
+.diverge-matrix tbody th {
+  text-align: left;
+  font-weight: 400;
+}
+
+.diverge-matrix tbody th {
+  max-width: 26rem;
+}
+
+.diverge-level-col {
+  text-align: right;
+}
+
+.diverge-row-link {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.diverge-row-link:hover .diverge-row-title {
+  text-decoration: underline;
+}
+
+.diverge-row-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diverge-num {
+  display: inline-block;
+  min-width: 1.4rem;
+  font-family: Georgia, 'Times New Roman', serif;
+  color: var(--ink-2);
+}
+
+.diverge-row.level-strong {
+  background: color-mix(in srgb, var(--danger-bg) 45%, transparent);
+}
+
+.diverge-row.level-moderate {
+  background: color-mix(in srgb, var(--warn-bg) 40%, transparent);
+}
+
+/* Importance cell: intensity of the accent = how important it is. */
+.imp-cell {
+  display: inline-block;
+  position: relative;
+  width: 1.35rem;
+  height: 0.85rem;
+  border-radius: 3px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  vertical-align: middle;
+}
+
+.imp-cell.imp-none {
+  border-style: dashed;
+  background: var(--surface-2);
+}
+
+.imp-cell.imp-low {
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+}
+
+.imp-cell.imp-medium {
+  background: color-mix(in srgb, var(--accent) 45%, var(--surface));
+}
+
+.imp-cell.imp-high {
+  background: var(--accent);
+  border-color: var(--accent-strong);
+}
+
+.imp-text-dot {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--ink-2);
+}
+
+.diverge-bar {
+  display: inline-block;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  white-space: nowrap;
+  border: 1px solid var(--line-strong);
+  color: var(--ink-2);
+}
+
+.diverge-bar.level-strong {
+  background: var(--danger-bg);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.diverge-bar.level-moderate {
+  background: var(--warn-bg);
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.diverge-bar.level-aligned {
+  background: var(--ok-bg);
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+.diverge-legend {
+  list-style: none;
+  display: flex;
+  gap: 1.1rem;
+  flex-wrap: wrap;
+  margin: 0.6rem 0 0;
+  padding: 0;
+  font-size: 0.78rem;
+  color: var(--ink-2);
+}
+
+.diverge-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.diverge-card {
+  padding: 0.75rem 0.9rem;
+  margin-bottom: 0.6rem;
+  border: 1px solid var(--line);
+  border-left-width: 4px;
+  border-radius: 8px;
+  background: var(--surface);
+  scroll-margin-top: 1rem;
+}
+
+.diverge-card.level-strong {
+  border-left-color: var(--danger);
+}
+
+.diverge-card.level-moderate {
+  border-left-color: var(--warn);
+}
+
+.diverge-card.level-aligned {
+  border-left-color: var(--ok);
+}
+
+.diverge-card-head {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.5rem;
+}
+
+.diverge-marks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+}
+
+.diverge-marks li {
+  display: block;
+}
+
+.diverge-partner {
+  font-weight: 600;
+  margin-left: 0.4rem;
+}
+
+.diverge-answer {
+  margin: 0.2rem 0 0 1.85rem;
+  padding-left: 0.6rem;
+  border-left: 2px solid var(--line);
+  font-size: 0.88rem;
+  white-space: pre-wrap;
+}
+
+.diverge-hint {
+  margin: -0.2rem 0 0.6rem;
+  font-size: 0.85rem;
+}
+
+.diverge-agree ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.9rem;
+}
+
+.poll-summary-link {
+  margin: 0.5rem 0 0;
+}
+
+.scenario-links {
+  display: flex;
+  gap: 1.2rem;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 720px) {
+  .diverge-matrix tbody th {
+    max-width: 12rem;
+  }
+}

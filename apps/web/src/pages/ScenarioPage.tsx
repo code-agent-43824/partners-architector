@@ -222,12 +222,15 @@ export function ScenarioPage() {
           ) : null}
         </p>
       ) : null}
-      <p>
+      <p className="scenario-links">
         <Link
           className="link"
           to={`/partnerships/${partnershipId}/sessions/${sessionId}/agreement`}
         >
           {t('agreement.assemble')}
+        </Link>
+        <Link className="link" to={`/partnerships/${partnershipId}/compatibility`}>
+          {t('diverge.openLink')}
         </Link>
       </p>
 

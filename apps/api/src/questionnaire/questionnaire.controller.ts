@@ -26,6 +26,11 @@ export class QuestionnaireController {
     return this.questionnaire.reactions(user, partnershipId);
   }
 
+  @Get('divergences')
+  divergences(@CurrentUser() user: AuthUser, @Param('partnershipId') partnershipId: string) {
+    return this.questionnaire.divergences(user, partnershipId);
+  }
+
   @Post(':partnerId/rotate')
   @HttpCode(200)
   rotate(

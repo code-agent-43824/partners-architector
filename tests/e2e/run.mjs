@@ -656,6 +656,33 @@ async function runApiAssertions(baseUrl) {
   assert.equal(reactions.payload[0].partnerName, firstPartner.fullName);
   await userB.get(`/partnerships/${partnershipId}/questionnaire/reactions`, 403);
 
+  // D11: divergence summary (FR-11.4) over the answers just submitted.
+  const divergences = await userA.get(`/partnerships/${partnershipId}/questionnaire/divergences`);
+  assert.equal(divergences.payload.partners.length, partners.length);
+  assert.equal(divergences.payload.questions.length, 30);
+  const firstBlock = divergences.payload.questions.find((question) => question.number === 1);
+  // Only one partner has answered so far — no divergence may be claimed.
+  assert.equal(firstBlock.level, 'insufficient');
+  assert.equal(firstBlock.respondents, 1);
+  assert.equal(firstBlock.marks.length, partners.length);
+  assert.equal(divergences.payload.totals.respondingPartners, 1);
+  await userB.get(`/partnerships/${partnershipId}/questionnaire/divergences`, 403);
+
+  // A second partner marking the same block «не важно» makes it a strong one.
+  const secondPartner = readiness.payload.partners[1];
+  const secondToken = secondPartner.link.replace('/q/', '');
+  const secondCabinet = await anonymous.get(`/public/questionnaire/${secondToken}`);
+  await anonymous.patch(
+    `/public/questionnaire/${secondToken}/answers/${secondCabinet.payload.questions[0].id}`,
+    { importance: 'low', text: 'Другая позиция' },
+  );
+  const afterSecond = await userA.get(`/partnerships/${partnershipId}/questionnaire/divergences`);
+  const strongBlock = afterSecond.payload.questions.find((question) => question.number === 1);
+  assert.equal(strongBlock.level, 'strong');
+  assert.equal(strongBlock.spread, 2);
+  assert.equal(strongBlock.hasTexts, true);
+  assert.equal(afterSecond.payload.totals.strong, 1);
+
   const rotated = await userA.post(
     `/partnerships/${partnershipId}/questionnaire/${firstPartner.partnerId}/rotate`,
     undefined,

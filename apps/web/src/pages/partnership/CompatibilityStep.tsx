@@ -10,6 +10,7 @@ import {
   type Zone,
 } from '../../compat/constructs';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { DivergenceSummary } from '../../components/DivergenceSummary';
 import { t } from '../../i18n';
 import {
   useDeleteTestImport,
@@ -106,6 +107,9 @@ export function CompatibilityStep() {
 
       {active ? <ReportSummary record={active} /> : null}
       {active ? <ZonesEditor key={active.id} partnershipId={id} record={active} /> : null}
+
+      {/* D11 (FR-11.4): positions from the pre-session questionnaire. */}
+      <DivergenceSummary partnershipId={id} />
 
       <div className="step-cta">
         <span className="muted">{t('compat.optionalNote')}</span>

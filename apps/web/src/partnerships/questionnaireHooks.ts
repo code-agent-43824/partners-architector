@@ -69,6 +69,68 @@ export function useRotateInvite(partnershipId: string) {
   });
 }
 
+export type DivergenceLevel = 'strong' | 'moderate' | 'aligned' | 'insufficient';
+
+export interface DivergenceMark {
+  partnerId: string;
+  importance: Importance | null;
+  text: string | null;
+}
+
+export interface DivergenceQuestion {
+  number: number;
+  title: string;
+  category: string;
+  isSensitive: boolean;
+  /** One entry per partner, in partner order. */
+  marks: DivergenceMark[];
+  level: DivergenceLevel;
+  spread: number;
+  respondents: number;
+  sharedPriority: boolean;
+  hasTexts: boolean;
+}
+
+export interface DivergenceSummary {
+  partners: { partnerId: string; fullName: string; marked: number }[];
+  questions: DivergenceQuestion[];
+  totals: {
+    strong: number;
+    moderate: number;
+    aligned: number;
+    insufficient: number;
+    sharedPriorities: number;
+    respondingPartners: number;
+  };
+}
+
+const divergencesKey = (partnershipId: string) => ['questionnaire-divergences', partnershipId];
+
+/** D11 (FR-11.4): where partner positions diverge, computed server-side. */
+export function useDivergences(partnershipId: string) {
+  return useQuery({
+    queryKey: divergencesKey(partnershipId),
+    queryFn: () =>
+      apiFetch<DivergenceSummary>(`/partnerships/${partnershipId}/questionnaire/divergences`),
+  });
+}
+
+/** Architect's reading order: strong first, heavy questions before light ones. */
+export function divergenceRank(question: DivergenceQuestion): number {
+  const byLevel = { strong: 0, moderate: 1, aligned: 2, insufficient: 3 }[question.level];
+  return byLevel * 10 + (question.isSensitive ? 0 : 1);
+}
+
+/** «И. Петров» → «ИП»: column headers of the matrix stay narrow. */
+export function initialsOf(fullName: string): string {
+  return fullName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('');
+}
+
 /** Absolute cabinet URL for copying — the partner opens it in any browser. */
 export function cabinetUrl(link: string): string {
   return `${window.location.origin}${link}`;
