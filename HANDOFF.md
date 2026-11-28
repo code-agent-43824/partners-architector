@@ -24,6 +24,13 @@ PHASE 1 (complete and live) — Steps **1.1–1.5d, demo readiness D1–D11, and
 
 ## Active task
 
+### Single administrator-owned demonstration case (IN PROGRESS — 2026-11-28)
+- Owner request: recreate only the prepared coffee-shop demo under the existing administrator; do not restore deleted users or change the administrator's credentials/role/preferences.
+- Plan: verify the deployed seed matches the repository and create a checked server-local backup; run the existing `seedDemo` inside a single serializable transaction using the retained admin's existing password hash, restore all admin fields changed by the seed before commit, and assert that the complete account row and system reference data are unchanged; verify the case, 30-block scenario, questionnaires/divergence summary, and PDF/DOCX exports through the running API.
+- Scope: exactly one clearly labelled demo partnership with its fictional partners/session/answers/PESP report. The standalone demo CLI must not be used against the admin: it normally overwrites the owner's role and password. Reuse the deployed seed function, preserve the full account row atomically, and create no separate demo account.
+- Preflight: one active admin, zero partnerships; deployed `src/seed/demo.ts` checksum matches the repository. Production remains release `7884990`; no application-code change, deployment, schema migration, or runtime configuration change is planned.
+- Next step: verify the backup, populate the bounded demo transaction, then record API/export checks and the direct case link.
+
 ### Owner-requested production data reset (DONE — 2026-11-28)
 - Owner: Vladislav/OpenClaw, explicitly assigned Watson's release/production role by the repository owner on 2026-11-28; retain Watson's approved Git author/committer identity.
 - Scope: remove accumulated demo/test business data and all non-admin accounts, preserve the existing sole administrator, and reset its password to a generated temporary value. This explicitly supersedes earlier preservation instructions for the demo/reference case.
