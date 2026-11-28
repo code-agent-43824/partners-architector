@@ -24,6 +24,13 @@ PHASE 1 (complete and live) — Steps **1.1–1.5d, demo readiness D1–D11, and
 
 ## Active task
 
+### Manual web-only readability release to Oracle (IN PROGRESS — 2026-11-28)
+- Owner request: inspect new repository changes and deploy them. Source: `adbdbfd` (`fix(web): improve interface contrast and narrow layouts`), following plan `e3434e9`; current production API/Web base is `7884990`.
+- Change surface: web stylesheet plus title-link classes on the partnership and session lists. No API, dependency, schema, migration, seed, or environment change. Preserve the sole administrator, password, complete demo data, database container/volume, API container, and existing runtime routing/restart/log configuration.
+- Plan: run frozen install, formatting, lint, type checks, existing tests and web build; create/check a fresh server-local DB backup and preserve the old web container/image as rollback; prepare a release checkout from the reviewed source and build only the web image; preflight the candidate, switch only `psa-web`, and check public assets/health plus authenticated desktop/mobile pages and database fingerprints. Keep the prior image/container until verification passes.
+- Preflight: live containers are healthy; API/Web remain `7884990`. The host has limited memory, so avoid an unnecessary API rebuild or restart. Source readability audit reports 118 local Chromium states at 320/390/1440 px and 190 tests passed; deployment checks will be rerun independently.
+- Next step: complete local checks and backup, then release only the reviewed web changes with a bounded rollback path.
+
 ### Interface readability audit (DONE LOCALLY — 2026-11-28)
 
 - Scoped list-title styling to title links so action buttons keep their own colors. The «Открыть сессию» label now measures 8.79:1 at rest and 10.70:1 on hover.
