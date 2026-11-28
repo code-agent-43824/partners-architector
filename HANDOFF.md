@@ -24,10 +24,12 @@ PHASE 1 (complete and live) — Steps **1.1–1.5d, demo readiness D1–D11, and
 
 ## Active task
 
-### Interface readability audit (IN PROGRESS — 2026-11-28)
+### Interface readability audit (DONE LOCALLY — 2026-11-28)
 
-- Reproduce the low-contrast «Открыть сессию» link in the local demo. Audit shared colors and rendered screens for architect and partner flows, including hover, keyboard focus, and disabled controls.
-- Fix affected presentation styles, verify the screens at desktop and mobile widths, and run the repository checks. Use an isolated local database for the audit.
+- Scoped list-title styling to title links so action buttons keep their own colors. The «Открыть сессию» label now measures 8.79:1 at rest and 10.70:1 on hover.
+- Increased contrast for secondary text, controls, and status indicators. Disabled labels remain legible, and keyboard focus uses a visible outline. Menus, session actions, and protocol controls reflow on narrow screens.
+- Verified 118 rendered states in Chromium at 320, 390, and 1440 px against an isolated local database. The lowest sampled text contrast was 4.55:1, and all checked pages fit the viewport. The session action opened the intended scenario. Web build, lint, formatting, type checks, and all 190 Vitest tests passed.
+- Next step: the deployment maintainer can release the web build to apply these changes on the public instance.
 
 ### Single administrator-owned demonstration case (DONE — 2026-11-28)
 - Owner request: recreate only the prepared coffee-shop demo under the existing administrator; do not restore deleted users or change the administrator's credentials/role/preferences.

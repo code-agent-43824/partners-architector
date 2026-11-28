@@ -11,15 +11,15 @@
   --surface-2: #faf8f3;
   --ink: #262219;
   --ink-2: #514b40;
-  --muted-ink: #837c6e;
+  --muted-ink: #6d6557;
   --line: #e6e1d5;
   --line-strong: #d4cebf;
+  --control-border: #857d70;
 
   /* Accent: muted steel navy — "legal" blue without brightness */
   --accent: #2e4d6b;
   --accent-strong: #24405c;
   --accent-soft: #e9edf2;
-  --ring: rgba(46, 77, 107, 0.25);
 
   /* Desaturated status hues */
   --ok: #2f6b46;
@@ -59,6 +59,7 @@ body {
 
 ::selection {
   background: var(--accent-soft);
+  color: var(--ink);
 }
 
 /* ---------- Typography ---------- */
@@ -142,7 +143,7 @@ section h3 {
 .topbar button {
   background: var(--surface);
   color: var(--ink-2);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--control-border);
   padding: 0.4rem 0.85rem;
   font-size: 0.875rem;
 }
@@ -181,24 +182,22 @@ label {
 input,
 textarea,
 select {
+  min-width: 0;
+  max-width: 100%;
   padding: 0.55rem 0.7rem;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-s);
   font: inherit;
   font-weight: 400;
   color: var(--ink);
   background: #fff;
-  transition:
-    border-color 0.15s,
-    box-shadow 0.15s;
+  transition: border-color 0.15s;
 }
 
 input:focus,
 textarea:focus,
 select:focus {
-  outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--ring);
 }
 
 input::placeholder,
@@ -226,18 +225,24 @@ button {
     color 0.15s;
 }
 
-button:hover {
+button:where(:enabled):hover {
   background: var(--accent-strong);
 }
 
 button:focus-visible,
-a:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--ring);
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
-button:disabled {
-  opacity: 0.55;
+button:disabled,
+.button-primary.is-disabled {
+  background: var(--neutral-bg);
+  border-color: var(--line-strong);
+  color: var(--muted-ink);
   cursor: default;
 }
 
@@ -245,7 +250,7 @@ button:disabled {
   background: var(--danger);
 }
 
-.danger:hover {
+.danger:where(:enabled):hover {
   background: var(--danger-strong);
 }
 
@@ -272,6 +277,14 @@ button:disabled {
 
 .danger-link:hover {
   color: var(--danger-strong);
+}
+
+button.link:disabled {
+  background: none;
+  border: 0;
+  color: var(--muted-ink);
+  text-decoration: none;
+  cursor: default;
 }
 
 a.link {
@@ -386,14 +399,14 @@ a.link {
   border-color: var(--line-strong);
 }
 
-.list-item a {
+.list-item-title {
   flex: 1;
   font-weight: 550;
   text-decoration: none;
   color: var(--ink);
 }
 
-.list-item a:hover {
+.list-item-title:hover {
   color: var(--accent);
 }
 
@@ -440,6 +453,8 @@ a.link {
 
 .partner-name {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .partner-actions {
@@ -604,12 +619,12 @@ a.link {
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
-  background: var(--line-strong);
+  background: var(--control-border);
 }
 
 .dot-not_started {
   background: transparent;
-  border: 1.5px solid var(--line-strong);
+  border: 1.5px solid var(--control-border);
 }
 
 .dot-in_progress {
@@ -617,19 +632,15 @@ a.link {
 }
 
 .dot-parked {
-  background: #c9932e;
+  background: var(--warn);
 }
 
 .dot-agreed {
-  background: #4c8a63;
+  background: var(--ok);
 }
 
 .dot-disputed {
-  background: #b3554d;
-}
-
-.dot-not_applicable {
-  background: var(--line-strong);
+  background: var(--danger);
 }
 
 /* ---------- Scenario: focus pane + clause card ---------- */
@@ -643,8 +654,9 @@ a.link {
 
 .focus-nav {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.9rem;
+  gap: 0.4rem 0.9rem;
   padding: 0 0.25rem;
 }
 
@@ -703,7 +715,7 @@ a.link {
 }
 
 .helpers li::marker {
-  color: var(--line-strong);
+  color: var(--muted-ink);
 }
 
 .na-reason {
@@ -786,17 +798,14 @@ a.link {
 /* ---------- Rich text editor ---------- */
 
 .rte {
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-s);
   background: #fff;
-  transition:
-    border-color 0.15s,
-    box-shadow 0.15s;
+  transition: border-color 0.15s;
 }
 
 .rte:focus-within {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--ring);
 }
 
 .rte-toolbar {
@@ -833,6 +842,11 @@ a.link {
   min-height: 4.5rem;
   outline: none;
   font-size: 0.98rem;
+}
+
+.rte-content:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .rte-content p {
@@ -1004,6 +1018,7 @@ a.link {
 
 .agreement-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem;
   max-width: 860px;
@@ -1178,7 +1193,7 @@ a.link {
 
 .doc-shares table {
   border-collapse: collapse;
-  min-width: 17rem;
+  min-width: min(17rem, 100%);
 }
 
 .doc-shares td {
@@ -1277,6 +1292,15 @@ a.link {
   .agreement-doc {
     padding: 1.75rem 1.35rem;
   }
+
+  .session-row,
+  .session-row .partner-actions {
+    flex-wrap: wrap;
+  }
+
+  .session-row .partner-actions {
+    flex-basis: 100%;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1341,6 +1365,38 @@ a.link {
 
 .user-menu-item input {
   margin-top: 0.15rem;
+}
+
+@media (max-width: 480px) {
+  .topbar {
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
+    padding: 0.65rem 1rem;
+  }
+
+  .topbar .brand {
+    flex-basis: 100%;
+  }
+
+  .topbar .spacer {
+    display: none;
+  }
+
+  .user-menu {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .user-menu-trigger {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    text-align: left;
+  }
+
+  .user-menu-panel {
+    right: auto;
+    left: 0;
+  }
 }
 
 .user-menu-panel .checkbox {
@@ -1418,7 +1474,7 @@ a.link {
 }
 
 .guided-list li::marker {
-  color: var(--line-strong);
+  color: var(--muted-ink);
 }
 
 .guided-future li::marker {
@@ -1485,7 +1541,7 @@ a.link {
   border: 1px solid transparent;
 }
 
-.button-primary:hover {
+.button-primary:not(.is-disabled):hover {
   background: var(--accent-strong);
   color: #fff;
 }
@@ -1501,7 +1557,6 @@ a.link {
 }
 
 .button-primary.is-disabled {
-  opacity: 0.5;
   pointer-events: none;
 }
 
@@ -1549,7 +1604,7 @@ a.link {
   height: 1.35rem;
   border-radius: 50%;
   background: var(--surface);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--control-border);
   font-size: 0.72rem;
   font-weight: 600;
   color: var(--muted-ink);
@@ -1601,7 +1656,7 @@ a.link {
 button.quiet {
   background: var(--surface);
   color: var(--ink-2);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--control-border);
   padding: 0.4rem 0.85rem;
   font-size: 0.85rem;
 }
@@ -1782,7 +1837,7 @@ button.quiet:hover {
 
 .zone-picker {
   display: inline-flex;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--control-border);
   border-radius: 8px;
   overflow: hidden;
   flex: none;
@@ -1802,10 +1857,15 @@ button.quiet:hover {
   border-left: 0;
 }
 
+.zone-picker .zone-option:focus-visible {
+  outline-offset: -3px;
+}
+
 .zone-picker .zone-option.selected {
   background: var(--accent-soft);
   color: var(--accent);
   font-weight: 600;
+  box-shadow: inset 0 -2px currentColor;
 }
 
 .zone-picker .zone-option.zone-green.selected {
@@ -1919,7 +1979,7 @@ button.quiet:hover {
   margin: 0.8rem 0 0.5rem;
   border-radius: 999px;
   background: var(--surface-2);
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-border);
   overflow: hidden;
 }
 
@@ -2139,7 +2199,7 @@ button.quiet:hover {
   height: 0.6rem;
   margin-right: 0.4rem;
   border-radius: 2px;
-  background: var(--line-strong);
+  background: var(--control-border);
   vertical-align: middle;
 }
 
@@ -2158,10 +2218,16 @@ button.quiet:hover {
 }
 
 @media (max-width: 720px) {
+  .compat-banner {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
   .compat-banner-score {
+    grid-column: 2;
     margin-left: 0;
     padding-left: 0;
-    flex-basis: 100%;
+    white-space: normal;
   }
 }
 
@@ -2323,7 +2389,7 @@ button.quiet:hover {
   width: 1.35rem;
   height: 0.85rem;
   border-radius: 3px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--control-border);
   background: var(--surface);
   vertical-align: middle;
 }

@@ -89,7 +89,9 @@ export function PartnershipsPage() {
       <ul className="list">
         {list.data?.map((partnership) => (
           <li key={partnership.id} className="list-item">
-            <Link to={`/partnerships/${partnership.id}`}>{partnership.name}</Link>
+            <Link className="list-item-title" to={`/partnerships/${partnership.id}`}>
+              {partnership.name}
+            </Link>
             <span className="muted">
               {partnership.status === 'archived'
                 ? t('partnerships.status.archived')

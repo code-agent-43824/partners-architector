@@ -106,7 +106,9 @@ export function SessionsStep() {
         {sessions.map((session) => (
           <li key={session.id} className="list-item session-row">
             <span className="partner-name">
-              <Link to={scenarioPath(session.id)}>{sessionLabel(session)}</Link>
+              <Link className="list-item-title" to={scenarioPath(session.id)}>
+                {sessionLabel(session)}
+              </Link>
               <span className="muted"> · {t(kindLabelKey[session.kind])}</span>
             </span>
             <span className={`badge badge-${session.status}`}>
