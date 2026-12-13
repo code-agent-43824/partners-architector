@@ -24,6 +24,12 @@ PHASE 1 (complete and live) — Steps **1.1–1.5d, demo readiness D1–D11, and
 
 ## Active task
 
+### Automated deploy from main via GitHub Actions (IN PROGRESS — 2026-12-13)
+- Owner request: set up commit-triggered deployment for the Oracle host, same pattern as mankai-site/mescheryakov-pro-site.
+- Added `.github/workflows/ci.yml` (check job + `deploy-production` gated on the `production` Environment, push to main only) and `deploy/ops/deploy-from-images.sh` (server-side: pg_dump backup, load images, candidate stack on temp network with `--alias db`, health checks, live switch, manifest). AGENTS.md deployment section updated to the owner-approved automated flow.
+- Server prep done: restricted deploy key `github-actions-psa-production` in opc authorized_keys; script staged at `/tmp/deploy-from-images.sh` (to be installed at `/usr/local/bin/` or kept under /tmp per hardening); candidate-stack dry-run passed (web + db health OK on 127.0.0.1:8081).
+- Next: fill the `production` Environment (PRODUCTION_HOST/USER vars, PRODUCTION_SSH_KEY/KNOWN_HOSTS secrets), verify images build in Actions, run the first real deploy.
+
 ### Manual web-only readability release to Oracle (DONE — 2026-11-28)
 - Owner request: inspect new repository changes and deploy them. Source: `adbdbfd` (`fix(web): improve interface contrast and narrow layouts`), following plan `e3434e9`; current production API/Web base is `7884990`.
 - Change surface: web stylesheet plus title-link classes on the partnership and session lists. No API, dependency, schema, migration, seed, or environment change. Preserve the sole administrator, password, complete demo data, database container/volume, API container, and existing runtime routing/restart/log configuration.

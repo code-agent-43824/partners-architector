@@ -1,0 +1,143 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: psa-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Unit tests
+        run: pnpm test
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+
+  deploy-production:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: production
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check deploy configuration
+        id: config
+        env:
+          SSH_KEY: ${{ secrets.PRODUCTION_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.PRODUCTION_KNOWN_HOSTS }}
+          DEPLOY_HOST: ${{ vars.PRODUCTION_HOST }}
+          DEPLOY_USER: ${{ vars.PRODUCTION_USER }}
+        run: |
+          if [[ -z "$SSH_KEY" || -z "$KNOWN_HOSTS" || -z "$DEPLOY_HOST" || -z "$DEPLOY_USER" ]]; then
+            echo "::warning::Not deployed: PRODUCTION_* variables/secrets are not configured in the production environment."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Configure pinned production host
+        if: steps.config.outputs.configured == 'true'
+        env:
+          SSH_KEY: ${{ secrets.PRODUCTION_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.PRODUCTION_KNOWN_HOSTS }}
+        run: |
+          install -d -m 0700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_ed25519 ~/.ssh/known_hosts
+
+      - name: Build web and api images
+        if: steps.config.outputs.configured == 'true'
+        run: |
+          revision="${GITHUB_SHA}"
+          podman build -f apps/web/Dockerfile -t "localhost/psa-web:${revision}" .
+          podman build -f apps/api/Dockerfile -t "localhost/psa-api:${revision}" .
+
+      - name: Export image archive
+        if: steps.config.outputs.configured == 'true'
+        run: |
+          revision="${GITHUB_SHA}"
+          podman save "localhost/psa-api:${revision}" "localhost/psa-web:${revision}" \
+            -o psa-images.tar.gz --format oci-archive
+          gzip -f psa-images.tar.gz 2>/dev/null || true
+          ls -la psa-images*
+
+      - name: Upload and deploy
+        if: steps.config.outputs.configured == 'true'
+        env:
+          DEPLOY_HOST: ${{ vars.PRODUCTION_HOST }}
+          DEPLOY_USER: ${{ vars.PRODUCTION_USER }}
+        run: |
+          set -euo pipefail
+          target="${DEPLOY_USER}@${DEPLOY_HOST}"
+          revision="${GITHUB_SHA}"
+          remote_archive="/tmp/psa-images-${revision}.tar"
+          archive="psa-images.tar.gz"
+          [[ -f "$archive" ]] || { mv psa-images.tar.gz.gz "$archive" 2>/dev/null || true; }
+          scp -o IdentitiesOnly=yes "$archive" "${target}:${remote_archive}.gz"
+          ssh -o IdentitiesOnly=yes "$target" "gunzip -f ${remote_archive}.gz"
+          ssh -o IdentitiesOnly=yes "$target" "sudo -n /tmp/deploy-from-images.sh '$revision' '$remote_archive'"
+
+      - name: Post-deploy URL checks
+        if: steps.config.outputs.configured == 'true'
+        run: |
+          set -euo pipefail
+          for url in \
+            "https://partners-architector.duckdns.org/" \
+            "https://partners-architector.duckdns.org/api/health"; do
+            code="$(curl -fsS -o /dev/null -w '%{http_code}' "$url")"
+            [[ "$code" == "200" ]] || { echo "Unexpected HTTP ${code}: ${url}"; exit 1; }
+          done
+          echo "Post-deploy checks passed."

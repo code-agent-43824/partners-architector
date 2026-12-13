@@ -43,12 +43,11 @@ Any agent's session can be interrupted at any moment, so every task must stay re
 
 ## Deployment
 
-- Production deployment is manual and may be performed only by Watson, the deployment agent.
-- The production target is the Oracle server.
-- Do not create CI/CD deployment workflows, deploy keys, server credentials, or automatic release jobs.
-- Only Watson may access or modify the production server; other agents must not.
-- A repository change is not permission to deploy it.
-- The product's `deploy/docker-compose.yml` is application/runtime configuration (in scope). Do not add release automation, deploy keys, or server credentials.
+- Production deployment is automated: a push to `main` runs GitHub Actions (`ci.yml`) which checks, builds the `psa-api`/`psa-web` images and deploys them to the Oracle host via a restricted deploy key. This supersedes the earlier manual-only rule at the owner's explicit request (2026-12-13).
+- The production target is the Oracle server; only the `production` GitHub Environment holds its secrets. Do not duplicate credentials in the repository.
+- Database migrations are applied by the API container entrypoint on start and must remain idempotent; destructive migrations need a manual `pg_dump` first (the deploy script takes one automatically).
+- The product's `deploy/docker-compose.yml` and `deploy/podman/` remain application/runtime configuration (in scope). Server-side deploy logic lives in `deploy/ops/`.
+- The deploy script (`deploy/ops/deploy-from-images.sh`) backs up the DB, runs candidate containers against the live database, health-checks them, and only then switches the live pair; on failure the live stack is untouched.
 
 ## Licensing
 
