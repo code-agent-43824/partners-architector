@@ -128,7 +128,7 @@ jobs:
           [[ -f "$archive" ]] || { mv psa-images.tar.gz.gz "$archive" 2>/dev/null || true; }
           scp -o IdentitiesOnly=yes "$archive" "${target}:${remote_archive}.gz"
           ssh -o IdentitiesOnly=yes "$target" "gunzip -f ${remote_archive}.gz"
-          ssh -o IdentitiesOnly=yes "$target" "sudo -n /tmp/deploy-from-images.sh '$revision' '$remote_archive'"
+          ssh -o IdentitiesOnly=yes "$target" "sudo -n /usr/local/bin/deploy-from-images.sh '$revision' '$remote_archive'"
 
       - name: Post-deploy URL checks
         if: steps.config.outputs.configured == 'true'
