@@ -14,15 +14,17 @@
 # - On failure the live stack keeps running and candidates are removed.
 set -euo pipefail
 
-revision="${1:?usage: deploy-from-images.sh <revision> <images.tar.gz>}"
-archive="${2:?usage: deploy-from-images.sh <revision> <images.tar.gz>}"
+revision="${1:?usage: deploy-from-images.sh <revision> <api.tar> <web.tar>}"
+api_archive="${2:?usage: deploy-from-images.sh <revision> <api.tar> <web.tar>}"
+web_archive="${3:?usage: deploy-from-images.sh <revision> <api.tar> <web.tar>}"
 
 BASE=/opt/partners-architector
 ENVFILE=/etc/partners-architector/psa-api.env
 LIVE_HEALTH=http://127.0.0.1:8080/api/health
 
 [[ -f "$ENVFILE" ]] || { echo "missing $ENVFILE" >&2; exit 65; }
-[[ -f "$archive" ]] || { echo "missing $archive" >&2; exit 65; }
+[[ -f "$api_archive" ]] || { echo "missing $api_archive" >&2; exit 65; }
+[[ -f "$web_archive" ]] || { echo "missing $web_archive" >&2; exit 65; }
 
 mkdir -p "$BASE/backups"
 
@@ -37,7 +39,7 @@ finish() {
     sudo -n podman network rm psa-deploy 2>/dev/null || true
     sudo -n podman network disconnect psa-deploy psa-db 2>/dev/null || true
   fi
-  rm -f -- "$archive"
+  rm -f -- "$api_archive" "$web_archive"
   exit $rc
 }
 trap finish EXIT
@@ -51,7 +53,8 @@ sha256sum "$backup" | awk '{print $1}' > "$backup.sha256"
 echo "backup: $backup"
 
 echo "== load images"
-sudo -n podman load -i "$archive"
+sudo -n podman load -i "$api_archive"
+sudo -n podman load -i "$web_archive"
 sudo -n podman image inspect "localhost/psa-api:$revision" >/dev/null
 sudo -n podman image inspect "localhost/psa-web:$revision" >/dev/null
 

@@ -105,11 +105,11 @@ jobs:
         if: steps.config.outputs.configured == 'true'
         run: |
           revision="${GITHUB_SHA}"
-          # docker-archive supports multi-image saves; oci-archive does not
-          podman save "localhost/psa-api:${revision}" "localhost/psa-web:${revision}" \
-            --format docker-archive -o psa-images.tar
-          gzip -f psa-images.tar
-          ls -la psa-images.tar.gz
+          # save each image separately: multi-image archives mis-tag on load
+          podman save "localhost/psa-api:${revision}" --format docker-archive -o psa-api.tar
+          podman save "localhost/psa-web:${revision}" --format docker-archive -o psa-web.tar
+          gzip -f psa-api.tar psa-web.tar
+          ls -la psa-*.tar.gz
 
       - name: Upload and deploy
         if: steps.config.outputs.configured == 'true'
@@ -120,10 +120,9 @@ jobs:
           set -euo pipefail
           target="${DEPLOY_USER}@${DEPLOY_HOST}"
           revision="${GITHUB_SHA}"
-          remote_archive="/tmp/psa-images-${revision}.tar"
-          scp -o IdentitiesOnly=yes psa-images.tar.gz "${target}:${remote_archive}.gz"
-          ssh -o IdentitiesOnly=yes "$target" "gunzip -f ${remote_archive}.gz"
-          ssh -o IdentitiesOnly=yes "$target" "sudo -n /usr/local/bin/deploy-from-images.sh '$revision' '$remote_archive'"
+          scp -o IdentitiesOnly=yes psa-api.tar.gz psa-web.tar.gz "${target}:/tmp/"
+          ssh -o IdentitiesOnly=yes "$target" "gunzip -f /tmp/psa-api.tar.gz /tmp/psa-web.tar.gz"
+          ssh -o IdentitiesOnly=yes "$target" "sudo -n /usr/local/bin/deploy-from-images.sh '$revision' /tmp/psa-api.tar /tmp/psa-web.tar"
 
       - name: Post-deploy URL checks
         if: steps.config.outputs.configured == 'true'
