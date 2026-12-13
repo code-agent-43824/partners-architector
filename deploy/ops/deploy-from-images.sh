@@ -65,7 +65,7 @@ sudo -n podman network connect --alias db psa-deploy psa-db
 
 echo "== remove stale candidates"
 sudo -n podman rm -f "psa-api-${revision}" "psa-web-${revision}" >/dev/null 2>&1 || true
-sudo -n podman ps -a --format "{{.Names}}" | grep -E "^psa-(api|web)-[0-9a-f]{40}$" | while read -r old; do
+sudo -n sh -c 'podman ps -a --format "{{.Names}}" | grep -E "^psa-(api|web)-[0-9a-f]{40}$" || true' | while read -r old; do
   sudo -n podman rm -f "$old" >/dev/null 2>&1 || true
 done
 
