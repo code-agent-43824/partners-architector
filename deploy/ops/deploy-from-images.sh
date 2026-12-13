@@ -85,7 +85,7 @@ for _ in $(seq 1 30); do
   if echo "$body" | grep -q '"status":"ok"'; then ok=1; break; fi
   sleep 2
 done
-[[ "$ok" == 1 ]] || { echo "candidate web health failed" >&2; exit 71; }
+[[ "$ok" == 1 ]] || { echo "candidate web health failed" >&2; sudo -n podman logs --tail 40 "psa-web-$revision" >&2 || true; sudo -n podman logs --tail 40 "psa-api-$revision" >&2 || true; exit 71; }
 ok=0
 for _ in $(seq 1 30); do
   body="$(curl -fsS --max-time 3 http://127.0.0.1:8081/api/health/db 2>/dev/null || true)"
