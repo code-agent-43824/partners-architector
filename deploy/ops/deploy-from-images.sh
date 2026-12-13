@@ -30,8 +30,10 @@ finish() {
   rc=$?
   if [[ $rc -ne 0 ]]; then
     echo "deploy failed, cleaning candidates (live stack untouched)" >&2
-    sudo -n podman rm -f "psa-api-$revision" "psa-web-$revision" 2>/dev/null || true
-    sudo -n podman rmi -f "localhost/psa-api:$revision" "localhost/psa-web:$revision" 2>/dev/null || true
+    if [[ "${KEEP_CANDIDATES:-0}" != "1" ]]; then
+      sudo -n podman rm -f "psa-api-$revision" "psa-web-$revision" 2>/dev/null || true
+      sudo -n podman rmi -f "localhost/psa-api:$revision" "localhost/psa-web:$revision" 2>/dev/null || true
+    fi
     sudo -n podman network rm psa-deploy 2>/dev/null || true
     sudo -n podman network disconnect psa-deploy psa-db 2>/dev/null || true
   fi
