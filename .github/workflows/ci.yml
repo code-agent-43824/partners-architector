@@ -105,10 +105,11 @@ jobs:
         if: steps.config.outputs.configured == 'true'
         run: |
           revision="${GITHUB_SHA}"
+          # docker-archive supports multi-image saves; oci-archive does not
           podman save "localhost/psa-api:${revision}" "localhost/psa-web:${revision}" \
-            -o psa-images.tar.gz --format oci-archive
-          gzip -f psa-images.tar.gz 2>/dev/null || true
-          ls -la psa-images*
+            --format docker-archive -o psa-images.tar
+          gzip -f psa-images.tar
+          ls -la psa-images.tar.gz
 
       - name: Upload and deploy
         if: steps.config.outputs.configured == 'true'
@@ -120,9 +121,7 @@ jobs:
           target="${DEPLOY_USER}@${DEPLOY_HOST}"
           revision="${GITHUB_SHA}"
           remote_archive="/tmp/psa-images-${revision}.tar"
-          archive="psa-images.tar.gz"
-          [[ -f "$archive" ]] || { mv psa-images.tar.gz.gz "$archive" 2>/dev/null || true; }
-          scp -o IdentitiesOnly=yes "$archive" "${target}:${remote_archive}.gz"
+          scp -o IdentitiesOnly=yes psa-images.tar.gz "${target}:${remote_archive}.gz"
           ssh -o IdentitiesOnly=yes "$target" "gunzip -f ${remote_archive}.gz"
           ssh -o IdentitiesOnly=yes "$target" "sudo -n /usr/local/bin/deploy-from-images.sh '$revision' '$remote_archive'"
 
