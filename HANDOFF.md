@@ -602,3 +602,7 @@ Base order = the phased critical path in spec §11 (core = Phases 0–6; AI 7 / 
 - **Phase 6** — Client portal (§4.11).
 - **Phase 7** — AI assistant (text): inference, draft/rephrase/AI-checks, RAG, job queue (§4.10, §6).
 - **Phase 8** — ASR (§4.10 FR-10.6).
+
+## 2026-12-13
+
+**DONE: автодеплой PSA по push в main (по запросу Кирилла).** GitHub Actions: check job (lint/typecheck/test) + deploy-production (gated Environment `production`, только push в main). Сборка образов podman build в Actions, доставка двумя раздельными docker-archive (psa-api.tar.gz, psa-web.tar.gz) по SCP на Oracle, деплой скриптом `/usr/local/bin/deploy-from-images.sh` (бэкап pg_dump → кандидаты на временной сети psa-deploy → health-check → переключение live → manifest в operations/; trap-откат). Первый успешный прогон: run 49102953587, commit 7098838 (live psa-api/psa-web на 7098838, health 200, внешний 200). Ключевой урок: multi-image docker-archive + podman load вешает оба тега на один образ — только раздельные архивы на образ.
