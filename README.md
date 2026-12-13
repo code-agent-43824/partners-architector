@@ -1,27 +1,23 @@
 # Partners Architector
 
-Software product for designing, establishing, and developing business partnerships.
+Программный продукт для проектирования, создания и развития деловых партнёрств. Кодовое имя — `psa` («Помощник партнёрских сессий»). Требования — [спецификация MVP](docs/spec/psa-mvp.md), этапы — [docs/ROADMAP.md](docs/ROADMAP.md), текущее состояние и адрес прода — [docs/STATUS.md](docs/STATUS.md).
 
-## Status
+## Разработка
 
-Active development. The MVP requirements are specified in [docs/spec/psa-mvp.md](docs/spec/psa-mvp.md); see [HANDOFF.md](HANDOFF.md) for live status. The codebase is a pnpm monorepo. **Phases 0–1 and demo-readiness steps D1–D11 are complete and live:** the product supports partnership cases, guided 30-question sessions, captured and confirmed formulations, PDF/DOCX session protocols, PESP result imports that highlight relevant discussion questions, pre-session partner questionnaires opened by a secret link (ADR 0004), and a divergence summary over partner positions.
+Правила работы — [AGENTS.md](AGENTS.md) (общий свод) и [CLAUDE.md](CLAUDE.md) (команды и особенности проекта). Незавершённая работа — [HANDOFF.md](HANDOFF.md).
 
-Current public deployment: <https://partners-architector.duckdns.org/>. Demo-readiness steps D1–D11 are live, including secret-link partner cabinets and the divergence summary.
+Монорепо на pnpm (Node 22, pnpm 10): `pnpm install`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:e2e`, `pnpm build`.
 
-## Development
+### Локальный запуск
 
-Before making changes, read [AGENTS.md](AGENTS.md) — it defines the working rules for human and coding-agent contributors — and [HANDOFF.md](HANDOFF.md) for in-flight work. Common commands (Node 22, pnpm 10) live in [CLAUDE.md](CLAUDE.md): `pnpm install`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:e2e`, `pnpm build`.
+- **Весь стек (Docker):** `cp deploy/.env.example deploy/.env` (задать `POSTGRES_PASSWORD` и `AUTH_JWT_SECRET`), затем `docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build` и `… exec api pnpm --filter @psa/api db:seed`; открыть <http://localhost:8080>. Подробности — [deploy/README.md](deploy/README.md).
+- **Фронтенд:** поднять базу (и API), затем `pnpm --filter @psa/web dev` — Vite отдаёт SPA на :5173 и проксирует `/api` на API на :3000.
+- **E2E-смоук:** `pnpm test:e2e` поднимает одноразовую базу через Docker/Podman Compose или Podman, накатывает миграции и сид, запускает API и проверяет ключевой путь продукта. Подробности — [tests/e2e/README.md](tests/e2e/README.md).
 
-### Running locally
+## Деплой
 
-- **Full stack (Docker):** `cp deploy/.env.example deploy/.env` (set `POSTGRES_PASSWORD` and `AUTH_JWT_SECRET`), then `docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build` and `… exec api pnpm --filter @psa/api db:seed`; open <http://localhost:8080>. Details and the deploy runbook: [deploy/README.md](deploy/README.md).
-- **Front-end dev:** start the database (and API), then `pnpm --filter @psa/web dev` — Vite serves the SPA at :5173 and proxies `/api` to the API at :3000.
-- **Committed e2e smoke:** `pnpm test:e2e` starts a disposable database through Docker/Podman Compose or plain Podman, runs migrations + seed, starts the API locally, and asserts auth/CSRF/isolation, partnerships, partners, sessions, scenario capture, sign-offs, versions, structured shares, and protocol assembly. Details: [tests/e2e/README.md](tests/e2e/README.md).
+Push в `main` автоматически проверяет код и выкатывает его на прод через GitHub Actions (`.github/workflows/ci.yml`). Как это устроено и как пропустить деплой — в [CLAUDE.md](CLAUDE.md), раздел Deployment; рантайм и операции на хосте — в [deploy/README.md](deploy/README.md).
 
-## Deployment
+## Лицензия
 
-Production deployment is manual and is performed only by Watson on the Oracle server. Do not add or run automated deployment workflows unless the repository owner explicitly changes this rule.
-
-## License
-
-This is publicly visible proprietary software, not open-source software. See [LICENSE](LICENSE). No use, copying, modification, distribution, or deployment is permitted without prior written permission from the copyright holder.
+Код открыт для просмотра, но не является свободным ПО. См. [LICENSE](LICENSE): использование, копирование, изменение, распространение и развёртывание запрещены без предварительного письменного разрешения правообладателя.

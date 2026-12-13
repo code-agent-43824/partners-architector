@@ -4,7 +4,7 @@
   (session scenario), §4.4 (capturing agreements), §5 (data model), §11 (Phase 1).
 - **Builds on:** Phase 0 (auth/RBAC, `ownership` isolation, Prisma schema,
   the 30-block seed, the `@psa/api` module + `@psa/web` SPA patterns).
-- **Status:** Planned, not started. Awaiting owner go-ahead.
+- **Статус:** этап закрыт; текущее состояние — [docs/STATUS.md](../STATUS.md).
 
 ## 1. Objective
 

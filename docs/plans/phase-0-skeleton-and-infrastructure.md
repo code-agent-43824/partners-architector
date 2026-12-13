@@ -2,7 +2,7 @@
 
 - **Spec:** `docs/spec/psa-mvp.md` §11 (Phase 0), §5 (data model), §7 (stack), §9 (security MVP), Appendices A, B, D, F.
 - **Decision record:** `docs/decisions/0001-adopt-psa-mvp-spec-and-stack.md`.
-- **Status:** Planned, not started. Awaiting owner go-ahead to implement.
+- **Статус:** этап закрыт; текущее состояние — [docs/STATUS.md](../STATUS.md).
 
 ## 1. Objective
 

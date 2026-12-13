@@ -1,21 +1,11 @@
-# E2E smoke suite
+# E2E-смоук
 
-`pnpm test:e2e` runs the committed Watson smoke suite against a disposable
-PostgreSQL/pgvector database:
+`pnpm test:e2e` прогоняет закоммиченный смоук-набор против одноразовой базы PostgreSQL/pgvector:
 
-1. starts `db` from `deploy/docker-compose.yml` under a unique Compose project
-   when Docker Compose or Podman Compose is available; otherwise it falls back
-   to a plain disposable Podman container with the same `pgvector/pgvector:pg16`
-   image and init scripts;
-2. runs Prisma migrations and the normal seed;
-3. builds and starts the API locally with a generated registration code;
-4. asserts the critical product path: auth, registration gate, CSRF, ownership
-   isolation, partnerships CRUD, partner cap/reorder, sessions, clause
-   instantiation/status rules, capture, sign-offs, versions, structured shares,
-   and session-protocol assembly;
-5. removes the Compose project and database volume.
+1. поднимает `db` из `deploy/docker-compose.yml` под уникальным именем Compose-проекта, если есть Docker Compose или Podman Compose; иначе запускает одноразовый контейнер Podman с тем же образом `pgvector/pgvector:pg16` и теми же init-скриптами;
+2. накатывает миграции Prisma и обычный сид;
+3. собирает и запускает API локально со сгенерированным кодом регистрации;
+4. проверяет ключевой путь продукта: аутентификацию, закрытую регистрацию, CSRF, изоляцию владельцев, CRUD партнёрств, лимит и порядок партнёров, сессии, создание блоков и правила статусов, фиксацию, подтверждения, версии, структурированные доли, сборку протокола сессии, импорт результатов теста, опросник партнёров и сводку расхождений;
+5. удаляет Compose-проект и том базы.
 
-The suite requires Docker Compose, Podman Compose, or Podman. Set
-`PSA_E2E_SKIP_API_BUILD=1` to reuse an already-built API. PDF/DOCX export is not
-run by default because local host runs may not have Chromium installed; keep
-export checks in production smoke until the API image is exercised directly.
+Нужен Docker Compose, Podman Compose или Podman. `PSA_E2E_SKIP_API_BUILD=1` переиспользует уже собранный API. Экспорт PDF/DOCX по умолчанию не проверяется: на локальном хосте может не быть Chromium.

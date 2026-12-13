@@ -12,7 +12,7 @@
   content caveat). This plan **re-sequences** spec §11: parts of Phase 4
   (assembly/export of the agreement) are pulled forward; Phase 2 (calculator)
   and Phase 3 (matrix) move to after the demo feedback.
-- **Status:** **D1–D9 live; demo completed by 2026-08-24.** Dmitry liked the
+- **Статус:** этап закрыт, демо проведено к 2026-08-24; текущее состояние — [docs/STATUS.md](../STATUS.md). Dmitry liked the
   concept, especially PESP integration and highlighting affected discussion
   questions. He was sceptical that captured answers alone can produce a ready
   partnership agreement. Per ADR 0003, the current assembled artifact is now

@@ -1,55 +1,51 @@
 # deploy/
 
-Application/runtime configuration for the self-hosted psa stack. This is
-product/runtime configuration, **not** a release pipeline — production deploys
-are manual and performed only by Watson (see `AGENTS.md`). Do not add CI/CD
-release automation, deploy keys, or server credentials here.
+Конфигурация рантайма самохостинга `psa`. Конвейер выкатки на прод — `.github/workflows/ci.yml` вместе со скриптом `ops/deploy-from-images.sh`; как он устроен и кто что делает — в `CLAUDE.md`, раздел Deployment.
 
-## Contents
+## Содержимое
 
-- `docker-compose.yml` — the stack: `db` (PostgreSQL 16 + pgvector), `api`
-  (NestJS; applies migrations on start), `web` (SPA via nginx, proxies `/api`
-  to the api). A TLS reverse proxy (Caddy/nginx) is added in front for
-  production (spec §7.6).
-- `.env.example` — copy to `deploy/.env` (git-ignored) and fill in.
-- `db/init/` — first-boot SQL (enables the `vector` extension on a fresh volume).
-- `podman/` — the Podman + systemd (Quadlet) deployment target; see [podman/README.md](podman/README.md).
+- `docker-compose.yml` — стек: `db` (PostgreSQL 16 + pgvector), `api` (NestJS; при старте применяет миграции), `web` (SPA за nginx, проксирует `/api` на api). На проде перед ним стоит TLS-прокси (Caddy/nginx, спецификация §7.6).
+- `.env.example` — скопировать в `deploy/.env` (в git не попадает) и заполнить.
+- `db/init/` — SQL первого запуска (включает расширение `vector` на свежем томе).
+- `podman/` — вариант Podman + systemd (Quadlet), см. [podman/README.md](podman/README.md).
+- `ops/deploy-from-images.sh` — серверная часть автодеплоя. На хосте работает копия, установленная в `/usr/local/bin/`; правка в репозитории начинает действовать только после установки держателем ключей.
 
-## Deployment variants (ADR 0002)
+## Варианты развёртывания (ADR 0002)
 
-Two supported targets share the same images (`apps/api/Dockerfile`,
-`apps/web/Dockerfile`), env contract, and reverse-proxy expectation — keep them
-in sync when the runtime shape changes:
+Оба варианта используют одни образы (`apps/api/Dockerfile`, `apps/web/Dockerfile`), один набор переменных окружения и одинаково ждут обратный прокси впереди. При изменении формы рантайма держать их в согласии:
 
-- **Docker Compose** — `docker-compose.yml` (default; also runs under
-  `podman compose`). Runbook below.
-- **Podman + systemd (Quadlet)** — `podman/` (current Oracle target;
-  reboot-safe). Runbook in [podman/README.md](podman/README.md).
+- **Docker Compose** — `docker-compose.yml` (по умолчанию; работает и под `podman compose`). Порядок действий ниже.
+- **Podman + systemd (Quadlet)** — `podman/`. Порядок действий — в [podman/README.md](podman/README.md).
 
-## Oracle database backups
+Хост Oracle не использует ни один из них напрямую: там контейнеры `psa-db`, `psa-api`, `psa-web` запущены вручную от root, а `psa-api` и `psa-web` пересоздаёт скрипт автодеплоя.
 
-The current Oracle host keeps server-local PostgreSQL backups outside the
-repository:
+## Автодеплой на хост Oracle
 
-- Script: `/opt/partners-architector/bin/backup-db.sh` (root-owned, mode
-  `0750`).
-- Backup directory: `/opt/partners-architector/backups` (root-owned, mode
-  `0700`).
-- Schedule: `/etc/cron.d/partners-architector-db-backup`, daily at 02:17 UTC.
-- Format: `pg_dump --format=custom --no-owner --no-acl` from the live
-  `psa-db` container, written atomically as `psa-YYYYMMDDTHHMMSSZ.dump` plus a
-  `.sha256` sidecar.
-- Retention: files older than 14 days are removed by the script.
+На каждый push в `main` без `[skip ci]` CI собирает образы с тегом-ревизией, копирует их на хост и запускает скрипт. Скрипт:
 
-Backups are operational artifacts. They must not be committed, copied into
-release tarballs, or pasted into chats. The backup script intentionally reads
-the database name/user from the running `psa-db` container and does not print
-passwords or `DATABASE_URL`.
+1. снимает `pg_dump` в `/opt/partners-architector/backups` (с `.sha256`);
+2. загружает образы и проверяет, что оба тега на месте;
+3. поднимает кандидатов `psa-api-<sha>` и `psa-web-<sha>` на временной сети `psa-deploy` против живой базы (веб-кандидат — на `127.0.0.1:8081`) и проверяет `/api/health` и `/api/health/db`;
+4. только после этого заменяет живые `psa-api` и `psa-web` (веб — на `127.0.0.1:8080`) и проверяет здоровье;
+5. пишет манифест в `/opt/partners-architector/operations/deploy-<sha>.json`.
 
-### Restore test runbook
+`psa-db` скрипт не пересоздаёт. Переменные окружения API на хосте — `/etc/partners-architector/psa-api.env`. `KEEP_CANDIDATES=1` оставляет упавших кандидатов для разбора. Известные расхождения скрипта с прежней ручной схемой — в `docs/JOURNAL.md` (2026-12-13).
 
-Never restore into the live `psa-db` container unless the owner explicitly asks
-for disaster recovery. Test restores use a separate scratch container:
+## Резервные копии базы на Oracle
+
+Хост держит резервные копии PostgreSQL вне репозитория:
+
+- Скрипт: `/opt/partners-architector/bin/backup-db.sh` (владелец root, режим `0750`).
+- Каталог: `/opt/partners-architector/backups` (владелец root, режим `0700`).
+- Расписание: `/etc/cron.d/partners-architector-db-backup`, ежедневно в 02:17 UTC.
+- Формат: `pg_dump --format=custom --no-owner --no-acl` из живого контейнера `psa-db`, атомарно записывается как `psa-YYYYMMDDTHHMMSSZ.dump` вместе с `.sha256`.
+- Хранение: файлы старше 14 дней скрипт удаляет.
+
+Резервные копии — операционные артефакты: не коммитить, не класть в архивы релизов, не вставлять в чаты. Скрипт сам читает имя базы и пользователя из запущенного `psa-db` и не печатает пароли и `DATABASE_URL`.
+
+### Проверочное восстановление
+
+Никогда не восстанавливать в живой `psa-db`, если владелец явно не попросил о восстановлении после аварии. Проверочное восстановление — в отдельный временный контейнер:
 
 ```sh
 BACKUP_DIR=/opt/partners-architector/backups
@@ -83,40 +79,24 @@ podman exec "$TEST" sh -lc "psql -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -At
 podman rm -f "$TEST"
 ```
 
-The two count lists should match. If they do not, keep the scratch container
-for inspection and do not touch the live database until the mismatch is
-understood.
+Два списка счётчиков должны совпасть. Если не совпали — оставить временный контейнер для разбора и не трогать живую базу, пока причина не ясна.
 
-### Disk encryption status
+### Шифрование диска
 
-Watson checked the Oracle host on 2026-07-02. From inside the guest OS, the
-database volume is stored under `/var/lib/containers/storage/volumes/psa_pgdata`
-on `/dev/mapper/ocivolume-root` (`xfs`) backed by a plain LVM linear mapping on
-`sda3`; `blkid` showed no `crypto_LUKS`, and `cryptsetup status` reported
-`type: n/a`. In other words, no host-level LUKS/dm-crypt layer is visible for
-the DB volume. OCI-managed block-volume encryption, if required for SEC-6,
-must be verified in the OCI console or tenancy settings because it is not
-observable from this guest-level check.
+Результат проверки от 2026-07-02 — в `docs/JOURNAL.md`: изнутри гостевой ОС слоя LUKS/dm-crypt для тома базы не видно; шифрование блочного тома OCI проверяется только в консоли OCI.
 
-## Oracle host health cron
+## Проверка здоровья на хосте Oracle
 
-The current Oracle host has a local health-check cron for the public endpoint:
+На хосте работает локальная проверка публичного адреса по cron:
 
-- Script: `/opt/partners-architector/bin/health-check.sh` (root-owned, mode
-  `0750`).
-- Log/state directory: `/opt/partners-architector/health` (root-owned, mode
-  `0700`).
-- Log file: `/opt/partners-architector/health/health-check.log` (mode `0600`).
-- Schedule: `/etc/cron.d/partners-architector-health-check`, every 5 minutes.
-- Checks, from the Oracle host: public SPA `/`, `/api/health`, and
-  `/api/health/db` at `https://partners-architector.duckdns.org`.
-- Failure behavior: every run is appended to the local log; after 3 consecutive
-  failed runs the script writes a clear journald marker with tag
-  `partners-architector-health` and a restart-investigation hint. When the
-  service recovers after repeated failures, it writes a recovery marker.
+- Скрипт: `/opt/partners-architector/bin/health-check.sh` (владелец root, режим `0750`).
+- Каталог журнала и состояния: `/opt/partners-architector/health` (владелец root, режим `0700`).
+- Журнал: `/opt/partners-architector/health/health-check.log` (режим `0600`).
+- Расписание: `/etc/cron.d/partners-architector-health-check`, каждые 5 минут.
+- Что проверяет с хоста: SPA `/`, `/api/health` и `/api/health/db` на `https://partners-architector.duckdns.org`.
+- Поведение при сбоях: каждый запуск пишется в журнал; после 3 неудачных запусков подряд скрипт пишет в journald заметную запись с тегом `partners-architector-health` и подсказкой о перезапуске; после восстановления — запись о восстановлении.
 
-This is intentionally local-only monitoring: no external alerting service, no
-webhook, and no secrets. Useful inspection commands:
+Мониторинг намеренно локальный: без внешних сервисов оповещения, вебхуков и секретов. Полезные команды:
 
 ```sh
 tail -50 /opt/partners-architector/health/health-check.log
@@ -124,53 +104,27 @@ journalctl -t partners-architector-health -n 50 --no-pager
 systemctl is-active crond
 ```
 
-## Docker Compose deploy (runbook)
+## Развёртывание через Docker Compose
 
-From the repository root, with `COMPOSE="docker compose --env-file deploy/.env -f deploy/docker-compose.yml"`:
+Из корня репозитория, с `COMPOSE="docker compose --env-file deploy/.env -f deploy/docker-compose.yml"`:
 
-1. `cp deploy/.env.example deploy/.env`, then set at least:
-   - `POSTGRES_PASSWORD` — strong value.
-   - `AUTH_JWT_SECRET` — long random (e.g. `openssl rand -hex 32`). Required even
-     to start only `db` (compose interpolates the `api` service).
-   - `AUTH_COOKIE_SECURE` — `true` behind TLS (production), `false` for a plain
-     HTTP test deploy.
-   - Optional `AUTH_REGISTRATION_CODE` — when set, self-service
-     `POST /auth/register` requires this shared code. Set it on public
-     production hosts.
-   - Optional `AUTH_ADMIN_EMAIL` / `AUTH_ADMIN_PASSWORD` to bootstrap an admin.
-2. `$COMPOSE up -d --build` — builds and starts db, api (auto-migrates), web.
-3. `$COMPOSE exec api pnpm --filter @psa/api db:seed` — load the 30 question
-   blocks + carriers (idempotent; run once).
-4. Open `http://<host>:${WEB_PORT:-8080}` — register/log in as an architect.
-5. `$COMPOSE logs -f api` / `$COMPOSE ps` to check health; `$COMPOSE down`
-   to stop (`down -v` also drops the database volume).
+1. `cp deploy/.env.example deploy/.env`, затем задать как минимум:
+   - `POSTGRES_PASSWORD` — стойкое значение.
+   - `AUTH_JWT_SECRET` — длинная случайная строка (например, `openssl rand -hex 32`). Нужна даже для запуска одного `db`: compose подставляет переменные и в сервис `api`.
+   - `AUTH_COOKIE_SECURE` — `true` за TLS (прод), `false` для тестового развёртывания по HTTP.
+   - Необязательно `AUTH_REGISTRATION_CODE` — если задан, самостоятельная регистрация `POST /auth/register` требует этот общий код. На публичных хостах задавать.
+   - Необязательно `AUTH_ADMIN_EMAIL` / `AUTH_ADMIN_PASSWORD` — для создания администратора при первом запуске.
+2. `$COMPOSE up -d --build` — собирает и запускает db, api (сам применяет миграции), web.
+3. `$COMPOSE exec api pnpm --filter @psa/api db:seed` — загрузить 30 блоков и справочник носителей (идемпотентно; один раз).
+4. Открыть `http://<host>:${WEB_PORT:-8080}` — зарегистрироваться или войти архитектором.
+5. `$COMPOSE logs -f api` / `$COMPOSE ps` — проверить состояние; `$COMPOSE down` — остановить (`down -v` удаляет и том с базой).
 
-Before a production deploy, Watson should run the normal local checks plus the
-committed smoke suite where Docker/Podman Compose or Podman is available:
-`pnpm test:e2e`. The e2e runner creates its own disposable database, then
-migrates, seeds, starts the API locally, asserts the critical API path, and
-tears everything down.
+Где есть Docker/Podman Compose или Podman, кроме обычных проверок стоит прогнать `pnpm test:e2e`: он создаёт одноразовую базу, накатывает миграции и сид, запускает API, проверяет ключевой путь и всё убирает за собой. CI его не запускает.
 
-### Notes
+### Заметки
 
-- **TLS:** terminate TLS at a reverse proxy (Caddy/nginx) in front of `web`
-  for production, and set `AUTH_COOKIE_SECURE=true`. Not included here yet.
-- **Oracle Podman logging:** the current Oracle runtime is rootful Podman, not
-  Docker Compose. When recreating `psa-db`, `psa-api`, or `psa-web`, do not
-  keep the default `journald` log driver. `conmon` records container stderr as
-  journal priority 3, so normal PostgreSQL/nginx/Prisma startup or deprecation
-  messages appear in `journalctl -p err..alert` even when the stack is healthy.
-  During the next controlled deploy/recreate, prefer file-backed container logs,
-  for example `--log-driver=k8s-file --log-opt max-size=10mb`, while preserving
-  container names, ports, volumes, restart policy, and Caddy routing. Confirm
-  that `podman logs <container>` still works and that log size limits are in
-  place. If a file log driver is unsuitable, redirect only normal startup/info
-  application output away from stderr; real errors must remain visible. Do not
-  perform an in-place container tweak only to reduce journal noise.
-- **Oracle post-recreate checks:** after any Podman recreate, verify
-  `podman ps`, local health endpoints, public HTTPS endpoints, HTTP-to-HTTPS
-  redirect, and `journalctl -b -p err..alert`.
-- **Restricted/proxied networks:** if the build host routes egress through a
-  TLS-intercepting proxy, the in-container package downloads need that proxy's
-  CA — pass it via `NODE_EXTRA_CA_CERTS` at build time. Do not commit it.
-- **Secrets** never go in the repository; only `deploy/.env` (git-ignored).
+- **TLS:** на проде TLS завершается на обратном прокси (Caddy/nginx) перед `web`, и `AUTH_COOKIE_SECURE=true`. В этом каталоге прокси нет.
+- **Логи Podman на Oracle:** при пересоздании контейнеров не оставлять драйвер логов `journald` — `conmon` пишет stderr контейнера с приоритетом 3, и обычные сообщения PostgreSQL, nginx и Prisma при старте попадают в `journalctl -p err..alert` при здоровом стеке. Использовать файловые логи, например `--log-driver=k8s-file --log-opt max-size=10mb`, сохраняя имена контейнеров, порты, тома, политику перезапуска и маршрутизацию Caddy; убедиться, что `podman logs <container>` работает. Не пересоздавать контейнер только ради чистоты журнала.
+- **Проверки после пересоздания на Oracle:** `podman ps`, локальные проверки здоровья, публичные HTTPS-адреса, редирект HTTP→HTTPS и `journalctl -b -p err..alert`.
+- **Сети с перехватом TLS:** если сборка идёт через прокси, перехватывающий TLS, загрузкам пакетов внутри контейнера нужен его CA — передать через `NODE_EXTRA_CA_CERTS` при сборке. Не коммитить.
+- **Секреты** не попадают в репозиторий; только в `deploy/.env` (в git не попадает).
