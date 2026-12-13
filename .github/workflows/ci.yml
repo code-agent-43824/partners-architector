@@ -131,7 +131,13 @@ jobs:
           for url in \
             "https://partners-architector.duckdns.org/" \
             "https://partners-architector.duckdns.org/api/health"; do
-            code="$(curl -fsS -o /dev/null -w '%{http_code}' "$url")"
-            [[ "$code" == "200" ]] || { echo "Unexpected HTTP ${code}: ${url}"; exit 1; }
+            ok=""
+            for attempt in 1 2 3 4 5 6; do
+              code="$(curl -sS -o /dev/null -w '%{http_code}' "$url" || true)"
+              if [[ "$code" == "200" ]]; then ok=1; break; fi
+              echo "attempt ${attempt}: HTTP ${code} for ${url}, retrying in 15s"
+              sleep 15
+            done
+            [[ -n "$ok" ]] || { echo "Unexpected HTTP ${code}: ${url}"; exit 1; }
           done
           echo "Post-deploy checks passed."
