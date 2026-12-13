@@ -24,6 +24,15 @@ PHASE 1 (complete and live) — Steps **1.1–1.5d, demo readiness D1–D11, and
 
 ## Active task
 
+### Переход на свод правил code-agent-43824/coding-rules (IN PROGRESS — 2026-12-13, Claude)
+- Запрос владельца: работать по своду https://github.com/code-agent-43824/coding-rules и устранить расхождения с ним.
+- План (каждый шаг — отдельный коммит прямо в `main`; коммиты только с документацией несут маркер `[skip ci]`, чтобы не пересобирать прод):
+  1. Этот план.
+  2. Канонический `AGENTS.md` из свода + `CLAUDE.md` с импортом `@AGENTS.md`: проектная специфика, «Settled decisions», «Departures», деплой и маркер пропуска деплоя. Убрать устаревшее (ручной деплой Watson'ом, «фаза 0 завершена»).
+  3. Разложить этот файл по шести документам §2 на русском: `docs/ROADMAP.md`, `docs/PLAN.md`, `docs/STATUS.md`, `docs/WORKLOG.md` (история переносится дословно), `docs/JOURNAL.md`; `HANDOFF.md` — только незавершённое.
+  4. Синхронизировать с реальностью и перевести на русский живые документы: `README.md`, `deploy/README.md`, `tests/e2e/README.md`; убрать строки состояния из медленных документов (`docs/plans/*`).
+- Код приложения не меняется.
+
 ### Automated deploy from main via GitHub Actions (IN PROGRESS — 2026-12-13)
 - Owner request: set up commit-triggered deployment for the Oracle host, same pattern as mankai-site/mescheryakov-pro-site.
 - Added `.github/workflows/ci.yml` (check job + `deploy-production` gated on the `production` Environment, push to main only) and `deploy/ops/deploy-from-images.sh` (server-side: pg_dump backup, load images, candidate stack on temp network with `--alias db`, health checks, live switch, manifest). AGENTS.md deployment section updated to the owner-approved automated flow.
