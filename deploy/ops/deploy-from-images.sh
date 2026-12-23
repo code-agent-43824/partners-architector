@@ -118,18 +118,19 @@ echo "== switch live stack"
 # Remember previous live images so we can roll back if post-switch health fails.
 previous_images="$(sudo -n podman ps --format '{{.Image}}' --filter name=^psa-api$ | head -1)"
 sudo -n podman rm -f psa-web psa-api 2>/dev/null || true
+# The live pair joins psa-net only. nginx looks `api` up once, at start: on
+# psa-deploy it would also find addresses that the cleanup below takes away,
+# and API requests would hang until psa-web is restarted.
 sudo -n podman run -d --name psa-api \
   --restart unless-stopped \
   --log-driver k8s-file --log-opt max-size=10m \
   --network psa-net --network-alias api \
-  --network psa-deploy --network-alias api \
   --env-file "$ENVFILE" \
   "localhost/psa-api:$revision"
 sudo -n podman run -d --name psa-web \
   --restart unless-stopped \
   --log-driver k8s-file --log-opt max-size=10m \
   --network psa-net \
-  --network psa-deploy \
   --publish 127.0.0.1:8080:80 \
   "localhost/psa-web:$revision"
 
@@ -149,14 +150,12 @@ if [[ "$ok" != 1 ]]; then
       --restart unless-stopped \
       --log-driver k8s-file --log-opt max-size=10m \
       --network psa-net --network-alias api \
-      --network psa-deploy --network-alias api \
       --env-file "$ENVFILE" \
       "localhost/psa-api:$prev_rev"
     sudo -n podman run -d --name psa-web \
       --restart unless-stopped \
       --log-driver k8s-file --log-opt max-size=10m \
       --network psa-net \
-      --network psa-deploy \
       --publish 127.0.0.1:8080:80 \
       "localhost/psa-web:$prev_rev"
     rb_ok=0
@@ -180,8 +179,6 @@ echo "live stack healthy on $revision"
 echo "== cleanup"
 sudo -n podman rm -f "psa-api-$revision" "psa-web-$revision" >/dev/null 2>&1 || true
 sudo -n podman network disconnect psa-deploy psa-db 2>/dev/null || true
-sudo -n podman network disconnect psa-deploy psa-api 2>/dev/null || true
-sudo -n podman network disconnect psa-deploy psa-web 2>/dev/null || true
 sudo -n podman network rm psa-deploy >/dev/null 2>&1 || true
 
 # Prune old psa images, keeping the current and the immediately previous
