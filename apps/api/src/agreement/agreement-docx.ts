@@ -3,6 +3,7 @@ import {
   AlignmentType,
   Document,
   HeadingLevel,
+  type IParagraphOptions,
   Packer,
   Paragraph,
   Table,
@@ -109,73 +110,107 @@ function textRuns(nodes: DomNode[], style: RunStyle): TextRun[] {
   return runs;
 }
 
+/** How the paragraphs of the enclosing blocks are laid out. */
+interface BlockContext {
+  style: RunStyle;
+  /** Indent in twips. */
+  indent: number;
+  /** Nesting depth of the enclosing list; -1 outside of lists. */
+  level: number;
+}
+
+const INDENT_STEP = 567; // 1 cm in twips
+const LIST_INDENT = 720;
+const MAX_LIST_LEVEL = 8; // Word knows nine levels
+const HEADINGS = new Set(['h1', 'h2', 'h3']);
+const BLOCKS = new Set(['p', 'ul', 'ol', 'blockquote', 'pre', ...HEADINGS]);
+
+/** Numbers every ordered list of a document, so that each one starts from 1. */
+export interface ListCounter {
+  next: number;
+}
+
 /** Map sanitized TipTap HTML to docx paragraphs (blocks: p, lists, h1-3, blockquote, pre). */
-export function htmlToParagraphs(html: string): Paragraph[] {
+export function htmlToParagraphs(html: string, lists: ListCounter = { next: 0 }): Paragraph[] {
   const paragraphs: Paragraph[] = [];
   const dom = parseDocument(html) as unknown as { children: DomNode[] };
 
-  function walkBlocks(nodes: DomNode[]): void {
+  function add(nodes: DomNode[], context: BlockContext, options: IParagraphOptions = {}): void {
+    paragraphs.push(
+      new Paragraph({
+        ...(context.indent > 0 ? { indent: { left: context.indent } } : {}),
+        ...options,
+        children: textRuns(nodes, context.style),
+      }),
+    );
+  }
+
+  /** `marker` belongs to the first paragraph, as the bullet of a list item does. */
+  function walkBlocks(nodes: DomNode[], context: BlockContext, marker?: IParagraphOptions): void {
+    let inline: DomNode[] = [];
+    function flush(): void {
+      if (inline.some((node) => !isText(node) || (node.data ?? '').trim() !== '')) {
+        add(inline, context, marker);
+        marker = undefined;
+      }
+      inline = [];
+    }
+
     for (const node of nodes) {
-      if (isText(node)) {
-        const text = xmlSafe(node.data ?? '').trim();
-        if (text) {
-          paragraphs.push(new Paragraph({ children: [new TextRun(text)] }));
-        }
+      if (!BLOCKS.has(node.name ?? '')) {
+        inline.push(node);
         continue;
       }
-      if (!isElement(node)) {
-        continue;
-      }
+      flush();
       const children = node.children ?? [];
-      switch (node.name) {
-        case 'p':
-          paragraphs.push(new Paragraph({ children: textRuns(children, {}) }));
-          break;
-        case 'h1':
-        case 'h2':
-        case 'h3':
-          paragraphs.push(
-            new Paragraph({
-              heading: HeadingLevel.HEADING_4,
-              children: textRuns(children, { bold: true }),
-            }),
-          );
-          break;
-        case 'ul':
-        case 'ol': {
-          for (const item of children) {
-            if (item.name !== 'li') {
-              continue;
-            }
-            paragraphs.push(
-              new Paragraph({
-                children: textRuns(item.children ?? [], {}),
-                ...(node.name === 'ul'
-                  ? { bullet: { level: 0 } }
-                  : { numbering: { reference: NUMBERING_REF, level: 0 } }),
-              }),
-            );
-          }
-          break;
-        }
-        case 'blockquote':
-          paragraphs.push(
-            new Paragraph({
-              children: textRuns(children, { italics: true }),
-              indent: { left: 567 }, // 1 cm in twips
-            }),
-          );
-          break;
-        case 'pre':
-          paragraphs.push(new Paragraph({ children: textRuns(children, { code: true }) }));
-          break;
-        default:
-          walkBlocks(children);
+      if (node.name === 'ul' || node.name === 'ol') {
+        walkList(node, context);
+      } else if (node.name === 'blockquote') {
+        walkBlocks(
+          children,
+          {
+            ...context,
+            style: { ...context.style, italics: true },
+            indent: context.indent + INDENT_STEP,
+          },
+          marker,
+        );
+      } else if (node.name === 'pre') {
+        add(children, { ...context, style: { ...context.style, code: true } }, marker);
+      } else if (HEADINGS.has(node.name ?? '')) {
+        add(
+          children,
+          { ...context, style: { ...context.style, bold: true } },
+          { heading: HeadingLevel.HEADING_4, ...marker },
+        );
+      } else {
+        add(children, context, marker);
+      }
+      marker = undefined;
+    }
+    flush();
+  }
+
+  function walkList(list: DomNode, context: BlockContext): void {
+    const level = Math.min(context.level + 1, MAX_LIST_LEVEL);
+    const instance = list.name === 'ol' ? lists.next++ : 0;
+    const marker: IParagraphOptions =
+      list.name === 'ol'
+        ? { numbering: { reference: NUMBERING_REF, level, instance } }
+        : { bullet: { level } };
+    for (const item of list.children ?? []) {
+      if (item.name === 'li') {
+        walkBlocks(
+          item.children ?? [],
+          { ...context, level, indent: context.indent + LIST_INDENT },
+          // The indent of the marked paragraph comes from its list level.
+          { ...marker, indent: undefined },
+        );
       }
     }
   }
 
-  walkBlocks(dom.children);
+  walkBlocks(dom.children, { style: {}, indent: 0, level: -1 });
   return paragraphs;
 }
 
@@ -228,7 +263,7 @@ function sharesTable(section: AgreementSection): Table {
   return new Table({ rows, width: { size: 50, type: WidthType.PERCENTAGE } });
 }
 
-function sectionChildren(section: AgreementSection): (Paragraph | Table)[] {
+function sectionChildren(section: AgreementSection, lists: ListCounter): (Paragraph | Table)[] {
   const children: (Paragraph | Table)[] = [
     new Paragraph({
       heading: HeadingLevel.HEADING_2,
@@ -256,7 +291,7 @@ function sectionChildren(section: AgreementSection): (Paragraph | Table)[] {
 
   const safeText = section.text ? sanitizeClauseHtml(section.text) : '';
   if (safeText.trim()) {
-    children.push(...htmlToParagraphs(safeText));
+    children.push(...htmlToParagraphs(safeText, lists));
   } else {
     children.push(
       new Paragraph({ children: [new TextRun({ text: '— не заполнено', color: '666666' })] }),
@@ -305,6 +340,7 @@ export function buildAgreementDocx(source: AgreementDocument): Document {
   const doc = JSON.parse(JSON.stringify(source), (_key, value: unknown) =>
     typeof value === 'string' ? xmlSafe(value) : value,
   ) as AgreementDocument;
+  const lists: ListCounter = { next: 0 };
   const participants =
     doc.participants.length > 0
       ? doc.participants.map((p) => (p.role ? `${p.fullName} (${p.role})` : p.fullName)).join(', ')
@@ -361,7 +397,7 @@ export function buildAgreementDocx(source: AgreementDocument): Document {
       spacing: { before: 240 },
       children: [new TextRun('Договорённости')],
     }),
-    ...doc.sections.flatMap(sectionChildren),
+    ...doc.sections.flatMap((section) => sectionChildren(section, lists)),
   ];
 
   return new Document({
@@ -369,14 +405,13 @@ export function buildAgreementDocx(source: AgreementDocument): Document {
       config: [
         {
           reference: NUMBERING_REF,
-          levels: [
-            {
-              level: 0,
-              format: 'decimal',
-              text: '%1.',
-              alignment: AlignmentType.START,
-            },
-          ],
+          levels: Array.from({ length: MAX_LIST_LEVEL + 1 }, (_, level) => ({
+            level,
+            format: 'decimal' as const,
+            text: `%${level + 1}.`,
+            alignment: AlignmentType.START,
+            style: { paragraph: { indent: { left: LIST_INDENT * (level + 1), hanging: 360 } } },
+          })),
         },
       ],
     },

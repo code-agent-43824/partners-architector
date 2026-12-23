@@ -32,11 +32,12 @@ function readShares(data: unknown, nameOf: Map<string, string>): AgreementShares
   const allocations = raw.flatMap((entry) => {
     const rec = asObject(entry);
     const partnerId = typeof rec?.partnerId === 'string' ? rec.partnerId : null;
-    if (!partnerId) {
-      return [];
+    const partnerName = partnerId === null ? undefined : nameOf.get(partnerId);
+    if (partnerName === undefined) {
+      return []; // the partner has been removed from the case
     }
     const percent = typeof rec?.percent === 'number' ? rec.percent : 0;
-    return [{ partnerName: nameOf.get(partnerId) ?? '—', percent }];
+    return [{ partnerName, percent }];
   });
   if (allocations.length === 0) {
     return null;

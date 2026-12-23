@@ -68,6 +68,28 @@ describe('htmlToParagraphs', () => {
     expect((xml.match(/<w:numPr>/g) ?? []).length).toBe(3);
   });
 
+  it('keeps nested lists, item paragraphs and quotes apart', async () => {
+    const xml = await paragraphsXml(
+      '<ul><li><p>верх</p><p>ещё</p><ul><li><p>вложенный</p></li></ul></li></ul>' +
+        '<blockquote><p>цитата 1</p><p>цитата 2</p></blockquote>',
+    );
+    const paragraphs = xml.match(/<w:p>.*?<\/w:p>/gs) ?? [];
+    const of = (text: string) => paragraphs.filter((p) => p.includes(text));
+    expect(paragraphs).toHaveLength(5);
+    expect(of('верх')[0]).toContain('<w:ilvl w:val="0"/>');
+    expect(of('ещё')[0]).not.toContain('<w:numPr>');
+    expect(of('вложенный')[0]).toContain('<w:ilvl w:val="1"/>');
+    expect(of('цитата 1')[0]).toContain('<w:i/>');
+    expect(of('цитата 2')[0]).toContain('<w:ind w:left="567"/>');
+  });
+
+  it('numbers every ordered list from one', async () => {
+    const xml = await paragraphsXml('<ol><li>а</li><li>б</li></ol><p>x</p><ol><li>в</li></ol>');
+    const ids = [...xml.matchAll(/<w:numId w:val="(\d+)"\/>/g)].map((match) => match[1]);
+    expect(ids[0]).toBe(ids[1]);
+    expect(ids[2]).not.toBe(ids[0]);
+  });
+
   it('drops nothing textual from unknown wrappers', async () => {
     const xml = await paragraphsXml('<div>внутри блока</div>');
     expect(xml).toContain('внутри блока');
