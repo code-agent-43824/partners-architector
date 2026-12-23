@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import {
+  PartnershipStatus,
   type Prisma,
   type Question,
   type QuestionnaireInvite,
@@ -7,6 +8,7 @@ import {
 } from '@prisma/client';
 
 import type { AuthUser } from '../auth/auth.types';
+import { archivedError } from '../common/open-case.guard';
 import { assertCanAccessOwned } from '../common/ownership';
 import { PrismaService } from '../prisma/prisma.service';
 import { QUESTION_SET_VERSION } from '../seed/questions';
@@ -36,8 +38,12 @@ export class QuestionnaireService {
   constructor(private readonly prisma: PrismaService) {}
 
   /** Creates the invite that backs a partner's secret link (called on add). */
-  async createInvite(partnershipId: string, partnerId: string): Promise<QuestionnaireInvite> {
-    return this.prisma.questionnaireInvite.create({
+  async createInvite(
+    tx: Prisma.TransactionClient,
+    partnershipId: string,
+    partnerId: string,
+  ): Promise<QuestionnaireInvite> {
+    return tx.questionnaireInvite.create({
       data: { partnershipId, partnerId, token: createInviteToken() },
     });
   }
@@ -212,6 +218,7 @@ export class QuestionnaireService {
       partnershipName: invite.partnership.name,
       partnerName: invite.partner.fullName,
       status: invite.status,
+      closed: invite.partnership.status === PartnershipStatus.archived,
       submittedAt: invite.submittedAt?.toISOString() ?? null,
       marked: answers.filter((answer) => answer.importance !== null).length,
       answered: answers.filter((answer) => (answer.text ?? '').trim() !== '').length,
@@ -230,7 +237,7 @@ export class QuestionnaireService {
 
   /** Autosave of one question: importance and/or the partner's own answer. */
   async saveAnswer(token: string, questionId: string, dto: SaveAnswerDto): Promise<CabinetView> {
-    const invite = await this.getInvite(token);
+    const invite = await this.getOpenInvite(token);
     const questions = await this.questionsFor(invite);
     if (!questions.some((question) => question.id === questionId)) {
       throw new NotFoundException('Question not found in this questionnaire');
@@ -254,7 +261,7 @@ export class QuestionnaireService {
 
   /** «Отправить архитектору». Editing afterwards stays allowed. */
   async submit(token: string): Promise<CabinetView> {
-    const invite = await this.getInvite(token);
+    const invite = await this.getOpenInvite(token);
     const now = new Date();
     await this.prisma.questionnaireAnswer.updateMany({
       where: { inviteId: invite.id, submittedAt: null },
@@ -274,12 +281,21 @@ export class QuestionnaireService {
       where: { token },
       include: {
         partner: { select: { fullName: true } },
-        partnership: { select: { name: true } },
+        partnership: { select: { name: true, status: true } },
       },
     });
     if (!invite) {
       // Deliberately indistinguishable from a wrong token.
       throw new NotFoundException('Questionnaire not found');
+    }
+    return invite;
+  }
+
+  /** The invite, for a change to its answers: an archived case takes none. */
+  private async getOpenInvite(token: string) {
+    const invite = await this.getInvite(token);
+    if (invite.partnership.status === PartnershipStatus.archived) {
+      throw archivedError();
     }
     return invite;
   }

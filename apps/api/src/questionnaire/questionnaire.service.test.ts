@@ -71,7 +71,7 @@ function invite(overrides: Record<string, unknown> = {}) {
     openedAt: null,
     submittedAt: null,
     partner: { fullName: 'Иван Петров' },
-    partnership: { name: 'Кофейня' },
+    partnership: { name: 'Кофейня', status: 'active' },
     ...overrides,
   };
 }
@@ -257,6 +257,18 @@ describe('QuestionnaireService', () => {
         service.saveAnswer('nope', 'q-1', { importance: 'high' }),
       ).rejects.toBeInstanceOf(NotFoundException);
       await expect(service.submit('nope')).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('shows the answers of an archived case but does not change them', async () => {
+      prisma.questionnaireInvite.findUnique.mockResolvedValue(
+        invite({ partnership: { name: 'Кофейня', status: 'archived' } }),
+      );
+      await expect(service.cabinet(TOKEN)).resolves.toMatchObject({ closed: true });
+      await expect(service.saveAnswer(TOKEN, 'q-1', { importance: 'high' })).rejects.toMatchObject({
+        response: { code: 'archived' },
+      });
+      await expect(service.submit(TOKEN)).rejects.toMatchObject({ status: 409 });
+      expect(prisma.questionnaireAnswer.upsert).not.toHaveBeenCalled();
     });
 
     it('marks the invite opened on the first visit only', async () => {

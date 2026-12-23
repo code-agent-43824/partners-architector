@@ -18,8 +18,9 @@ export const MIN_PARTNERS_TO_START = 2;
 /**
  * Sessions are scoped through their partnership's owner (SEC-5). The status
  * lifecycle is draft → in_progress → completed; starting a session enforces
- * the deferred "≥2 partners" rule. Completion warnings about unclosed heavy
- * blocks / matrix / shares (FR-2.5) arrive with the phases that add those.
+ * the deferred "≥2 partners" rule. A completed session is read-only
+ * (OpenCaseGuard) until it is reopened. The web warns about what is still open
+ * before completing (FR-2.5); the architect decides, nothing is refused here.
  */
 @Injectable()
 export class SessionsService {
@@ -98,11 +99,22 @@ export class SessionsService {
     if (session.status !== SessionStatus.in_progress) {
       throw new ConflictException('Only an in-progress session can be completed');
     }
-    // FR-2.5 completion warnings (heavy blocks / matrix / shares) are computed
-    // once those features exist (clauses 1.4, matrix Phase 3, shares Phase 2).
     return this.prisma.session.update({
       where: { id: sessionId },
       data: { status: SessionStatus.completed, completedAt: new Date() },
+    });
+  }
+
+  /** Back to work: the way out of a completion made too early. */
+  async reopen(user: AuthUser, partnershipId: string, sessionId: string): Promise<Session> {
+    await this.assertPartnershipAccess(user, partnershipId);
+    const session = await this.getOwnedSession(partnershipId, sessionId);
+    if (session.status !== SessionStatus.completed) {
+      throw new ConflictException('Only a completed session can be reopened');
+    }
+    return this.prisma.session.update({
+      where: { id: sessionId },
+      data: { status: SessionStatus.in_progress, completedAt: null },
     });
   }
 

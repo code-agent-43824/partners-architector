@@ -1,5 +1,10 @@
-import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
-import { ClauseStatus, Role } from '@prisma/client';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
+import { ClauseStatus, Prisma, Role } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AuthUser } from '../auth/auth.types';
@@ -31,8 +36,13 @@ function makePrisma() {
   const prisma = {
     partnership: { findUnique: vi.fn() },
     session: { findUnique: vi.fn() },
-    partner: { findUnique: vi.fn() },
-    clause: { findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
+    partner: { findUnique: vi.fn(), count: vi.fn().mockResolvedValue(1) },
+    clause: {
+      findMany: vi.fn(),
+      findUnique: vi.fn(),
+      findUniqueOrThrow: vi.fn(),
+      update: vi.fn(),
+    },
     clauseSignoff: { upsert: vi.fn(), updateMany: vi.fn() },
     clauseVersion: { create: vi.fn(), findMany: vi.fn(), findUnique: vi.fn() },
     $transaction: vi.fn(),
@@ -188,6 +198,53 @@ describe('ScenarioService', () => {
         include: expect.objectContaining({ signoffs: true }),
       }),
     );
+  });
+
+  it('refuses shares for someone who is not a partner of the case', async () => {
+    grantAccess();
+    prisma.clause.findUnique.mockResolvedValue({ id: CID, sessionId: SID, text: null });
+    prisma.partner.count.mockResolvedValue(0);
+    await expect(
+      service.updateClause(architect, PID, SID, CID, {
+        structuredData: {
+          shares: { mode: 'manual', allocations: [{ partnerId: 'stranger', percent: 60 }] },
+        },
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.clause.update).not.toHaveBeenCalled();
+  });
+
+  it('refuses a change made to an older version of the block', async () => {
+    grantAccess();
+    prisma.clause.findUnique.mockResolvedValue({ id: CID, sessionId: SID, text: 'theirs' });
+    prisma.clause.update.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('gone', { code: 'P2025', clientVersion: 'x' }),
+    );
+    const expectedUpdatedAt = '2026-12-23T10:00:00.000Z';
+    for (const change of [{ text: 'mine' }, { rationale: 'mine' }]) {
+      await expect(
+        service.updateClause(architect, PID, SID, CID, { ...change, expectedUpdatedAt }),
+      ).rejects.toMatchObject({ status: 409, response: { code: 'clause_changed' } });
+      expect(prisma.clause.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({ where: { id: CID, updatedAt: new Date(expectedUpdatedAt) } }),
+      );
+    }
+  });
+
+  it('accepts the same change sent again', async () => {
+    grantAccess();
+    const stored = { id: CID, sessionId: SID, text: 'mine', rationale: null };
+    prisma.clause.findUnique.mockResolvedValue(stored);
+    prisma.clause.findUniqueOrThrow.mockResolvedValue(stored);
+    prisma.clause.update.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('gone', { code: 'P2025', clientVersion: 'x' }),
+    );
+    await expect(
+      service.updateClause(architect, PID, SID, CID, {
+        text: 'mine',
+        expectedUpdatedAt: '2026-12-23T10:00:00.000Z',
+      }),
+    ).resolves.toBe(stored);
   });
 
   it('allows "agreed" when text is provided in the same request', async () => {

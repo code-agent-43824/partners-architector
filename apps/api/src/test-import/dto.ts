@@ -88,7 +88,7 @@ export type UpdateZonesDto = z.infer<typeof updateZonesSchema>;
 export function parsePespFile(data: Buffer): PespPayload | null {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(data.toString('utf8'));
+    parsed = JSON.parse(data.toString('utf8').replace(/^\uFEFF/, ''));
   } catch {
     return null;
   }

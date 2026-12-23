@@ -167,6 +167,27 @@ describe('SessionsService', () => {
     await expect(service.start(architect, PID, SID)).rejects.toBeInstanceOf(ConflictException);
   });
 
+  it('reopens only a completed session', async () => {
+    prisma.partnership.findUnique.mockResolvedValue({ ownerAccountId: architect.id });
+    prisma.session.findUnique.mockResolvedValue({
+      id: SID,
+      partnershipId: PID,
+      status: SessionStatus.completed,
+    });
+    await service.reopen(architect, PID, SID);
+    expect(prisma.session.update).toHaveBeenCalledWith({
+      where: { id: SID },
+      data: { status: SessionStatus.in_progress, completedAt: null },
+    });
+
+    prisma.session.findUnique.mockResolvedValue({
+      id: SID,
+      partnershipId: PID,
+      status: SessionStatus.draft,
+    });
+    await expect(service.reopen(architect, PID, SID)).rejects.toBeInstanceOf(ConflictException);
+  });
+
   it('completes only an in-progress session', async () => {
     ownedBy(architect.id);
     prisma.session.findUnique.mockResolvedValue({

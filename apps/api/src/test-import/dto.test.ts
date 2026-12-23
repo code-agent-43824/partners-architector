@@ -28,6 +28,10 @@ describe('pespPayloadSchema / parsePespFile', () => {
     expect(parsed?.constructs[0]?.values).toEqual([30, 85]);
   });
 
+  it('accepts a file that starts with a byte order mark', () => {
+    expect(parsePespFile(Buffer.from(`\uFEFF${JSON.stringify(validReport)}`))?.score).toBe(72);
+  });
+
   it('returns null for non-JSON and foreign JSON files', () => {
     expect(parsePespFile(Buffer.from('%PDF-1.7 …', 'utf8'))).toBeNull();
     expect(parsePespFile(Buffer.from('{"hello":"world"}', 'utf8'))).toBeNull();

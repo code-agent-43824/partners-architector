@@ -1,18 +1,23 @@
 import { isDeepStrictEqual } from 'node:util';
 
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import {
   type Clause,
   type ClauseSignoff,
   ClauseStatus,
   type ClauseVersion,
-  type Prisma,
+  Prisma,
 } from '@prisma/client';
 
 import type { AuthUser } from '../auth/auth.types';
 import { assertCanAccessOwned } from '../common/ownership';
 import { PrismaService } from '../prisma/prisma.service';
-import type { SaveVersionDto, SetSignoffDto, UpdateClauseDto } from './dto';
+import type { SaveVersionDto, SetSignoffDto, StructuredData, UpdateClauseDto } from './dto';
 import { hasClauseContent, sanitizeClauseHtml } from './html-sanitizer';
 
 /** Question fields surfaced alongside a clause for the scenario walk (FR-3.3). */
@@ -32,6 +37,21 @@ const questionSelect = {
  * cache replacement (it renders `clause.question`/`clause.signoffs` directly).
  */
 const clauseInclude = { question: { select: questionSelect }, signoffs: true } as const;
+
+function isMissingRow(error: unknown): boolean {
+  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025';
+}
+
+/** No such row any more: the block has moved on from the version the change was made to. */
+function rethrowAsChanged(error: unknown): never {
+  if (isMissingRow(error)) {
+    throw new ConflictException({
+      message: 'The block has been changed since it was loaded',
+      code: 'clause_changed',
+    });
+  }
+  throw error;
+}
 
 /**
  * The scenario walk: read the instantiated blocks (clauses) of a session and
@@ -97,6 +117,7 @@ export class ScenarioService {
   ): Promise<Clause> {
     await this.assertSessionAccess(user, partnershipId, sessionId);
     const clause = await this.getClauseInSession(clauseId, sessionId);
+    await this.assertKnownPartners(partnershipId, dto.structuredData);
     const text =
       dto.text === undefined || dto.text === null ? dto.text : sanitizeClauseHtml(dto.text);
 
@@ -143,18 +164,34 @@ export class ScenarioService {
       (text !== undefined && (text ?? '') !== (clause.text ?? '')) ||
       (dto.structuredData !== undefined &&
         !isDeepStrictEqual(dto.structuredData, clause.structuredData));
+    const where = {
+      id: clauseId,
+      ...(dto.expectedUpdatedAt ? { updatedAt: new Date(dto.expectedUpdatedAt) } : {}),
+    };
     if (!becameAgreed && !contentChanged) {
-      return this.prisma.clause.update({ where: { id: clauseId }, data, include: clauseInclude });
+      try {
+        return await this.prisma.clause.update({ where, data, include: clauseInclude });
+      } catch (error) {
+        // The same change sent again because its first answer never arrived.
+        const isRepeat = Object.entries(data).every(([field, value]) =>
+          isDeepStrictEqual(value ?? null, clause[field as keyof Clause] ?? null),
+        );
+        if (isRepeat && isMissingRow(error)) {
+          return this.prisma.clause.findUniqueOrThrow({
+            where: { id: clauseId },
+            include: clauseInclude,
+          });
+        }
+        return rethrowAsChanged(error);
+      }
     }
     return this.prisma.$transaction(async (tx) => {
       if (contentChanged) {
         await this.clearSignoffs(tx, clauseId);
       }
-      const updated = await tx.clause.update({
-        where: { id: clauseId },
-        data,
-        include: clauseInclude,
-      });
+      const updated = await tx.clause
+        .update({ where, data, include: clauseInclude })
+        .catch(rethrowAsChanged);
       if (becameAgreed) {
         await tx.clauseVersion.create({ data: this.versionData(updated, null) });
       }
@@ -265,6 +302,20 @@ export class ScenarioService {
       throw new NotFoundException('Clause not found');
     }
     return clause;
+  }
+
+  private async assertKnownPartners(
+    partnershipId: string,
+    structuredData: StructuredData | undefined,
+  ): Promise<void> {
+    const ids = structuredData?.shares?.allocations.map((item) => item.partnerId) ?? [];
+    if (ids.length === 0) {
+      return;
+    }
+    const known = await this.prisma.partner.count({ where: { partnershipId, id: { in: ids } } });
+    if (known !== ids.length) {
+      throw new BadRequestException('Shares may only be given to partners of this partnership');
+    }
   }
 
   private async clearSignoffs(tx: Prisma.TransactionClient, clauseId: string): Promise<void> {

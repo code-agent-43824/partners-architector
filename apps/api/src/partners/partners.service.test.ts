@@ -30,7 +30,7 @@ const OTHER_OWNER = 'arch-2';
 const PID = 'p-1';
 
 function makePrisma() {
-  return {
+  const prisma = {
     partnership: { findUnique: vi.fn() },
     partner: {
       count: vi.fn(),
@@ -41,8 +41,14 @@ function makePrisma() {
       update: vi.fn(),
       delete: vi.fn(),
     },
-    $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
+    $queryRaw: vi.fn(),
+    $transaction: vi.fn(),
   };
+  prisma.$transaction.mockImplementation(
+    (work: Promise<unknown>[] | ((tx: typeof prisma) => unknown)) =>
+      Array.isArray(work) ? Promise.all(work) : work(prisma),
+  );
+  return prisma;
 }
 
 describe('PartnersService', () => {

@@ -39,30 +39,37 @@ export class PartnersService {
 
   async add(user: AuthUser, partnershipId: string, dto: CreatePartnerDto): Promise<Partner> {
     await this.assertPartnershipAccess(user, partnershipId);
-    const count = await this.prisma.partner.count({ where: { partnershipId } });
-    if (count >= MAX_PARTNERS) {
-      throw new ConflictException(`A partnership may have at most ${MAX_PARTNERS} partners`);
-    }
-    // Append after the current last position; gaps are harmless (we always
-    // order by orderIndex, and reorder re-packs to 0..n-1).
-    const last = await this.prisma.partner.findFirst({
-      where: { partnershipId },
-      orderBy: { orderIndex: 'desc' },
-      select: { orderIndex: true },
+    return this.prisma.$transaction(async (tx) => {
+      // Simultaneous adds wait here for one another, so each sees the real count.
+      await tx.$queryRaw`SELECT id FROM partnership WHERE id = ${partnershipId}::uuid FOR UPDATE`;
+      const count = await tx.partner.count({ where: { partnershipId } });
+      if (count >= MAX_PARTNERS) {
+        throw new ConflictException({
+          message: `A partnership may have at most ${MAX_PARTNERS} partners`,
+          code: 'partner_limit',
+        });
+      }
+      // Append after the current last position; gaps are harmless (we always
+      // order by orderIndex, and reorder re-packs to 0..n-1).
+      const last = await tx.partner.findFirst({
+        where: { partnershipId },
+        orderBy: { orderIndex: 'desc' },
+        select: { orderIndex: true },
+      });
+      const partner = await tx.partner.create({
+        data: {
+          partnershipId,
+          fullName: dto.fullName,
+          role: dto.role ?? null,
+          contact: dto.contact ?? null,
+          orderIndex: last ? last.orderIndex + 1 : 0,
+        },
+      });
+      // D10: the partner's secret cabinet link exists from the moment they are
+      // added, so the architect can hand it over right away (ADR 0004).
+      await this.questionnaire.createInvite(tx, partnershipId, partner.id);
+      return partner;
     });
-    const partner = await this.prisma.partner.create({
-      data: {
-        partnershipId,
-        fullName: dto.fullName,
-        role: dto.role ?? null,
-        contact: dto.contact ?? null,
-        orderIndex: last ? last.orderIndex + 1 : 0,
-      },
-    });
-    // D10: the partner's secret cabinet link exists from the moment they are
-    // added, so the architect can hand it over right away (ADR 0004).
-    await this.questionnaire.createInvite(partnershipId, partner.id);
-    return partner;
   }
 
   async update(

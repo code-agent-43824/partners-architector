@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { type Partnership, PartnershipStatus, Role } from '@prisma/client';
 
 import type { AuthUser } from '../auth/auth.types';
+import { archivedError } from '../common/open-case.guard';
 import { assertCanAccessOwned } from '../common/ownership';
 import { PrismaService } from '../prisma/prisma.service';
 import type { CreatePartnershipDto, ListPartnershipsQueryDto, UpdatePartnershipDto } from './dto';
@@ -48,7 +49,10 @@ export class PartnershipsService {
   }
 
   async update(user: AuthUser, id: string, dto: UpdatePartnershipDto): Promise<Partnership> {
-    await this.get(user, id); // existence + ownership
+    const { status } = await this.get(user, id); // existence + ownership
+    if (status === PartnershipStatus.archived) {
+      throw archivedError();
+    }
     return this.prisma.partnership.update({
       where: { id },
       data: {

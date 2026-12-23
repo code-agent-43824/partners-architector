@@ -55,6 +55,8 @@ export interface CabinetView {
   partnershipName: string;
   partnerName: string;
   status: QuestionnaireInviteStatus;
+  /** The case is archived: the answers can be read but not changed. */
+  closed: boolean;
   submittedAt: string | null;
   marked: number;
   answered: number;

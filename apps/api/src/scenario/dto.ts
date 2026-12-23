@@ -18,7 +18,12 @@ const shareAllocationSchema = z.object({
 
 const sharesSchema = z.object({
   mode: z.literal('manual'),
-  allocations: z.array(shareAllocationSchema).max(10),
+  allocations: z
+    .array(shareAllocationSchema)
+    .max(10)
+    .refine((items) => new Set(items.map((item) => item.partnerId)).size === items.length, {
+      message: 'A partner may be listed only once',
+    }),
 });
 
 const meaningSchema = z.object({
@@ -43,8 +48,12 @@ export const updateClauseSchema = z
     text: z.string().max(50_000).nullable().optional(),
     rationale: z.string().max(10_000).nullable().optional(),
     structuredData: structuredDataSchema.optional(),
+    /** The `updatedAt` of the block the change was made to; refused if it is no longer current. */
+    expectedUpdatedAt: z.string().datetime().optional(),
   })
-  .refine((value) => Object.keys(value).length > 0, { message: 'No fields to update' })
+  .refine((value) => Object.keys(value).some((key) => key !== 'expectedUpdatedAt'), {
+    message: 'No fields to update',
+  })
   .refine(
     (value) =>
       value.status !== ClauseStatus.not_applicable ||

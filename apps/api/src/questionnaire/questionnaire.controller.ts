@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { Role } from '@prisma/client';
 
@@ -6,11 +6,13 @@ import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { Public } from '../auth/public.decorator';
 import { Roles } from '../auth/roles.decorator';
+import { OpenCaseGuard } from '../common/open-case.guard';
 import { ZodBody } from '../common/zod-validation.pipe';
 import { type SaveAnswerDto, saveAnswerSchema } from './dto';
 import { QuestionnaireService } from './questionnaire.service';
 
 /** Architect side: readiness of the case and every partner reaction (SEC-5). */
+@UseGuards(OpenCaseGuard)
 @Roles(Role.architect, Role.admin)
 @Controller('partnerships/:partnershipId/questionnaire')
 export class QuestionnaireController {

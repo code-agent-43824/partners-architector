@@ -1,9 +1,20 @@
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, Put } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Put,
+  UseGuards,
+} from '@nestjs/common';
 import { Role } from '@prisma/client';
 
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { Roles } from '../auth/roles.decorator';
+import { OpenCaseGuard } from '../common/open-case.guard';
 import { ZodBody } from '../common/zod-validation.pipe';
 import {
   type SaveVersionDto,
@@ -15,6 +26,7 @@ import {
 } from './dto';
 import { ScenarioService } from './scenario.service';
 
+@UseGuards(OpenCaseGuard)
 @Roles(Role.architect, Role.admin)
 @Controller('partnerships/:partnershipId/sessions/:sessionId/clauses')
 export class ScenarioController {

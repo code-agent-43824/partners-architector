@@ -1,13 +1,15 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
 import { Role } from '@prisma/client';
 
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { Roles } from '../auth/roles.decorator';
+import { OpenCaseGuard } from '../common/open-case.guard';
 import { ZodBody } from '../common/zod-validation.pipe';
 import { type CreateSessionDto, createSessionSchema } from './dto';
 import { SessionsService } from './sessions.service';
 
+@UseGuards(OpenCaseGuard)
 @Roles(Role.architect, Role.admin)
 @Controller('partnerships/:partnershipId/sessions')
 export class SessionsController {
@@ -55,6 +57,16 @@ export class SessionsController {
     @Param('sessionId') sessionId: string,
   ) {
     return this.sessions.complete(user, partnershipId, sessionId);
+  }
+
+  @Post(':sessionId/reopen')
+  @HttpCode(200)
+  reopen(
+    @CurrentUser() user: AuthUser,
+    @Param('partnershipId') partnershipId: string,
+    @Param('sessionId') sessionId: string,
+  ) {
+    return this.sessions.reopen(user, partnershipId, sessionId);
   }
 
   @Delete(':sessionId')

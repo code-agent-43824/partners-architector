@@ -10,6 +10,7 @@ import {
   Post,
   UploadedFile,
   UseInterceptors,
+  UseGuards,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Role } from '@prisma/client';
@@ -17,10 +18,12 @@ import { Role } from '@prisma/client';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { Roles } from '../auth/roles.decorator';
+import { OpenCaseGuard } from '../common/open-case.guard';
 import { ZodBody } from '../common/zod-validation.pipe';
 import { MAX_TEST_IMPORT_BYTES, type UpdateZonesDto, updateZonesSchema } from './dto';
 import { TestImportService, type UploadedTestFile } from './test-import.service';
 
+@UseGuards(OpenCaseGuard)
 @Roles(Role.architect, Role.admin)
 @Controller('partnerships/:partnershipId/test-imports')
 export class TestImportController {
@@ -34,7 +37,10 @@ export class TestImportController {
   @Post()
   @HttpCode(201)
   @UseInterceptors(
-    FileInterceptor('file', { limits: { fileSize: MAX_TEST_IMPORT_BYTES, files: 1 } }),
+    FileInterceptor('file', {
+      limits: { fileSize: MAX_TEST_IMPORT_BYTES, files: 1 },
+      defParamCharset: 'utf8', // browsers send file names in UTF-8
+    }),
   )
   upload(
     @CurrentUser() user: AuthUser,
