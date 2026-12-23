@@ -204,16 +204,18 @@ enum ExportFormat {
 // ===================== Core entities =====================
 
 model Account {
-  id           String        @id @default(uuid()) @db.Uuid
-  email        String        @unique
-  passwordHash String        @map("password_hash")
-  role         Role
-  status       AccountStatus @default(active)
-  displayName  String?       @map("display_name")
+  id             String        @id @default(uuid()) @db.Uuid
+  email          String        @unique
+  passwordHash   String        @map("password_hash")
+  role           Role
+  status         AccountStatus @default(active)
+  displayName    String?       @map("display_name")
   // Guided onboarding interstitials (D7): per-user toggle, on by default.
-  guidedMode   Boolean       @default(true) @map("guided_mode")
-  createdAt    DateTime      @default(now()) @map("created_at")
-  updatedAt    DateTime      @updatedAt @map("updated_at")
+  guidedMode     Boolean       @default(true) @map("guided_mode")
+  // Raised on a password change: session tokens carrying another value are void.
+  sessionVersion Int           @default(0) @map("session_version")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
 
   ownedPartnerships    Partnership[]         @relation("PartnershipOwner")
   clientAccess         ClientAccess[]
@@ -354,14 +356,26 @@ model ClauseSignoff {
   @@map("clause_signoff")
 }
 
+/// A session ended by logout before its token expired; kept until it does.
+model RevokedSession {
+  /// The token's `jti` claim.
+  id        String   @id @db.Uuid
+  expiresAt DateTime @map("expires_at")
+
+  @@map("revoked_session")
+}
+
 model ClauseVersion {
-  id        String       @id @default(uuid()) @db.Uuid
-  clauseId  String       @map("clause_id") @db.Uuid
-  text      String?
-  rationale String?
-  status    ClauseStatus
-  note      String?
-  editedAt  DateTime     @default(now()) @map("edited_at")
+  id             String       @id @default(uuid()) @db.Uuid
+  clauseId       String       @map("clause_id") @db.Uuid
+  text           String?
+  rationale      String?
+  status         ClauseStatus
+  naReason       String?      @map("na_reason")
+  /// `{}` when the block had none; null in versions saved before this column.
+  structuredData Json?        @map("structured_data")
+  note           String?
+  editedAt       DateTime     @default(now()) @map("edited_at")
 
   clause Clause @relation(fields: [clauseId], references: [id], onDelete: Cascade)
 
