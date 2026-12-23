@@ -30,10 +30,11 @@ import { RolesGuard } from './roles.guard';
     AuthService,
     PasswordService,
     AdminBootstrapService,
-    // Global guards run in this order: rate-limit, CSRF, authn, then authz.
+    // Global guards run in this order: rate-limit, authn, CSRF, then authz.
+    // Authn first, so an expired session is a 401 and not a CSRF failure.
     { provide: APP_GUARD, useClass: ThrottlerGuard },
-    { provide: APP_GUARD, useClass: CsrfGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: CsrfGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
   ],
   exports: [PasswordService],

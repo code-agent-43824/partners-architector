@@ -2,6 +2,8 @@ import { Body, Controller, Get, Param, Patch } from '@nestjs/common';
 import { AccountStatus, Role } from '@prisma/client';
 import { z } from 'zod';
 
+import type { AuthUser } from '../auth/auth.types';
+import { CurrentUser } from '../auth/current-user.decorator';
 import { Roles } from '../auth/roles.decorator';
 import { ZodBody } from '../common/zod-validation.pipe';
 import { AccountsService } from './accounts.service';
@@ -22,8 +24,12 @@ export class AccountsController {
   }
 
   @Patch(':id/status')
-  setStatus(@Param('id') id: string, @Body(new ZodBody(statusSchema)) dto: StatusDto) {
-    return this.accounts.setStatus(id, dto.status);
+  setStatus(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body(new ZodBody(statusSchema)) dto: StatusDto,
+  ) {
+    return this.accounts.setStatus(user, id, dto.status);
   }
 
   @Patch(':id/password')

@@ -1,6 +1,7 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { type AccountStatus, Role } from '@prisma/client';
 
+import type { AuthUser } from '../auth/auth.types';
 import { PasswordService } from '../auth/password.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -29,8 +30,14 @@ export class AccountsService {
     });
   }
 
-  /** Block or re-activate an account (FR-1.5). */
-  async setStatus(id: string, status: AccountStatus) {
+  /**
+   * Block or re-activate an account (FR-1.5). Not one's own: that way whoever
+   * does it stays active, and the instance never loses its last administrator.
+   */
+  async setStatus(user: AuthUser, id: string, status: AccountStatus) {
+    if (id === user.id) {
+      throw new ConflictException('You cannot change the status of your own account');
+    }
     const existing = await this.prisma.account.findUnique({ where: { id } });
     if (!existing) {
       throw new NotFoundException('Account not found');

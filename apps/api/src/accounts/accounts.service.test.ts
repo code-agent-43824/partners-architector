@@ -1,8 +1,9 @@
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { AccountStatus, Role } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 
+import type { AuthUser } from '../auth/auth.types';
 import type { PasswordService } from '../auth/password.service';
 import type { PrismaService } from '../prisma/prisma.service';
 import { AccountsService } from './accounts.service';
@@ -24,6 +25,8 @@ function firstCallArg(fn: Mock) {
   }
   return first as { select?: Record<string, unknown> };
 }
+
+const admin = { id: 'admin-1', role: Role.admin } as AuthUser;
 
 describe('AccountsService', () => {
   let prisma: ReturnType<typeof makePrisma>;
@@ -56,7 +59,7 @@ describe('AccountsService', () => {
     prisma.account.findUnique.mockResolvedValue({ id: 'acc-1' });
     prisma.account.update.mockResolvedValue({ id: 'acc-1', status: AccountStatus.blocked });
 
-    await service.setStatus('acc-1', AccountStatus.blocked);
+    await service.setStatus(admin, 'acc-1', AccountStatus.blocked);
 
     expect(prisma.account.update).toHaveBeenCalledWith({
       where: { id: 'acc-1' },
@@ -64,6 +67,13 @@ describe('AccountsService', () => {
       select: expect.objectContaining({ email: true }),
     });
     expect(firstCallArg(prisma.account.update).select).not.toHaveProperty('passwordHash');
+  });
+
+  it('does not let an administrator block their own account', async () => {
+    await expect(service.setStatus(admin, admin.id, AccountStatus.blocked)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(prisma.account.update).not.toHaveBeenCalled();
   });
 
   it('resets a password without returning password hash', async () => {
