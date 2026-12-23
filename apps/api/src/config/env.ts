@@ -27,8 +27,15 @@ export const envSchema = z.object({
   ),
 
   // Optional initial admin, created on first boot if no admin exists.
-  AUTH_ADMIN_EMAIL: z.string().email().optional(),
-  AUTH_ADMIN_PASSWORD: z.string().min(8).optional(),
+  // Compose passes unset variables as '', so blank means "not set" here too.
+  AUTH_ADMIN_EMAIL: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().email().optional(),
+  ),
+  AUTH_ADMIN_PASSWORD: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().min(8).optional(),
+  ),
 
   // Optional explicit Chromium executable for the PDF export (dev machines
   // with a preinstalled browser). Unset in production: the api image installs

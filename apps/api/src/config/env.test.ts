@@ -36,6 +36,13 @@ describe('validateEnv', () => {
     ).toBeUndefined();
   });
 
+  it('treats a blank bootstrap admin as unset', () => {
+    const env = validateEnv({ ...BASE, AUTH_ADMIN_EMAIL: '', AUTH_ADMIN_PASSWORD: '' });
+    expect(env.AUTH_ADMIN_EMAIL).toBeUndefined();
+    expect(env.AUTH_ADMIN_PASSWORD).toBeUndefined();
+    expect(() => validateEnv({ ...BASE, AUTH_ADMIN_EMAIL: 'nope' })).toThrow(/AUTH_ADMIN_EMAIL/);
+  });
+
   it('throws when DATABASE_URL is missing', () => {
     expect(() => validateEnv({ AUTH_JWT_SECRET: BASE.AUTH_JWT_SECRET })).toThrow(/DATABASE_URL/);
   });
