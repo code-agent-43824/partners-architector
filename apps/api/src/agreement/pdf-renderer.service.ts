@@ -26,18 +26,30 @@ export class PdfRendererService implements OnModuleDestroy {
       this.logger.log(
         `Launching headless Chromium for PDF export${executablePath ? ` (${executablePath})` : ''}`,
       );
-      this.browserPromise = chromium
+      const launched = chromium
         .launch({
           executablePath,
           // Containerized headless rendering: the Podman/Docker container is
           // the isolation boundary; /dev/shm in containers is tiny.
           args: ['--no-sandbox', '--disable-dev-shm-usage'],
         })
+        .then((browser) => {
+          // Neither must a browser that died later (crash, OOM kill): forget it
+          // so the next export launches a fresh one.
+          browser.on('disconnected', () => {
+            if (this.browserPromise === launched) {
+              this.logger.warn('Headless Chromium disconnected; the next export relaunches it');
+              this.browserPromise = null;
+            }
+          });
+          return browser;
+        })
         .catch((error: unknown) => {
           // A failed launch must not poison future attempts.
           this.browserPromise = null;
           throw error;
         });
+      this.browserPromise = launched;
     }
     return this.browserPromise;
   }
@@ -60,9 +72,10 @@ export class PdfRendererService implements OnModuleDestroy {
 
   async onModuleDestroy(): Promise<void> {
     if (this.browserPromise) {
-      const browser = await this.browserPromise.catch(() => null);
-      await browser?.close();
+      const launched = this.browserPromise;
       this.browserPromise = null;
+      const browser = await launched.catch(() => null);
+      await browser?.close();
     }
   }
 }
