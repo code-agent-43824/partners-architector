@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { Partner } from '../api/partners';
 import type { SharesData } from '../api/scenario';
 import { t } from '../i18n';
+import { parsePercent, percentOf, percentText, withPercent } from '../lib/shares';
 
 interface SharesEditorProps {
   partners: Partner[];
@@ -22,34 +23,21 @@ function round(n: number): number {
  * later phase; its mode is shown disabled («скоро») so its place is visible.
  */
 export function SharesEditor({ partners, value, onChange }: SharesEditorProps) {
-  // Raw input strings so a field can be cleared and retyped naturally; seeded
-  // once from the stored shares. The parsed numbers drive the total + onChange.
-  const [raw, setRaw] = useState<Record<string, string>>(() =>
-    Object.fromEntries(
-      partners.map((p) => {
-        const stored = value?.allocations.find((a) => a.partnerId === p.id)?.percent ?? 0;
-        return [p.id, stored ? String(stored) : ''];
-      }),
-    ),
-  );
+  const [typed, setTyped] = useState<Record<string, string>>({});
 
-  const parsed = (partnerId: string): number => {
-    const n = Number.parseFloat(raw[partnerId] ?? '');
-    return Number.isFinite(n) ? Math.min(Math.max(n, 0), 100) : 0;
-  };
-  const total = partners.reduce((sum, p) => sum + parsed(p.id), 0);
+  const total = partners.reduce((sum, p) => sum + percentOf(value, p.id), 0);
   const balanced = Math.abs(total - 100) < BALANCED_EPSILON;
 
-  function edit(partnerId: string, next: string) {
-    const rawNext = { ...raw, [partnerId]: next };
-    setRaw(rawNext);
-    onChange({
-      mode: 'manual',
-      allocations: partners.map((p) => {
-        const n = Number.parseFloat(rawNext[p.id] ?? '');
-        return { partnerId: p.id, percent: Number.isFinite(n) ? Math.min(Math.max(n, 0), 100) : 0 };
-      }),
-    });
+  function edit(partnerId: string, text: string) {
+    setTyped({ ...typed, [partnerId]: text });
+    onChange(
+      withPercent(
+        value,
+        partners.map((p) => p.id),
+        partnerId,
+        parsePercent(text),
+      ),
+    );
   }
 
   if (partners.length === 0) {
@@ -79,7 +67,7 @@ export function SharesEditor({ partners, value, onChange }: SharesEditorProps) {
                   max={100}
                   step={0.1}
                   inputMode="decimal"
-                  value={raw[p.id] ?? ''}
+                  value={percentText(value, p.id, typed[p.id])}
                   aria-label={p.fullName}
                   onChange={(event) => edit(p.id, event.target.value)}
                 />

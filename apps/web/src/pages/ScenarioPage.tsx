@@ -153,6 +153,8 @@ export function ScenarioPage() {
   }
 
   const partners = partnersQuery.data ?? [];
+  // A list from the cache may lack a partner, whose share an edit would then drop.
+  const partnersLoaded = partnersQuery.isFetchedAfterMount && partnersQuery.data !== undefined;
   const total = clauses.length;
   const agreed = clauses.filter((c) => c.status === 'agreed').length;
   const heavyOpen = clauses.filter(
@@ -290,6 +292,7 @@ export function ScenarioPage() {
               sessionId={sessionId}
               clause={selected}
               partners={partners}
+              partnersLoaded={partnersLoaded}
               attention={attention.get(selected.question.number)}
               reactions={reactions.get(selected.question.number)}
             />
@@ -307,6 +310,7 @@ interface ClauseCardProps {
   sessionId: string;
   clause: Clause;
   partners: Partner[];
+  partnersLoaded: boolean;
   /** Compatibility-test zones mapped to this block (D9), red first. */
   attention?: AttentionZone[];
   /** What partners said about this question in the questionnaire (D10). */
@@ -320,6 +324,7 @@ function ClauseCard({
   sessionId,
   clause,
   partners,
+  partnersLoaded,
   attention,
   reactions,
 }: ClauseCardProps) {
@@ -403,6 +408,8 @@ function ClauseCard({
             onSuccess: (updated) => {
               setText(updated.text ?? '');
               setRationale(updated.rationale ?? '');
+              setStructuredData(updated.structuredData ?? {});
+              setNaReason(updated.naReason ?? '');
               setDialog(null);
             },
           },
@@ -509,11 +516,15 @@ function ClauseCard({
       </label>
 
       {clause.question.number === SHARES_BLOCK ? (
-        <SharesEditor
-          partners={partners}
-          value={structuredData.shares}
-          onChange={(shares) => editStructuredData({ shares })}
-        />
+        partnersLoaded ? (
+          <SharesEditor
+            partners={partners}
+            value={structuredData.shares}
+            onChange={(shares) => editStructuredData({ shares })}
+          />
+        ) : (
+          <p className="muted">{t('common.loading')}</p>
+        )
       ) : null}
       {clause.question.number === MEANING_BLOCK ? (
         <MeaningEditor
