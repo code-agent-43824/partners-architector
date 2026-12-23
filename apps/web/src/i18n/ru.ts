@@ -21,6 +21,9 @@ export const ru = {
   'login.error': 'Не удалось войти. Проверьте e-mail и пароль.',
   'nav.profile': 'Профиль',
   'nav.logout': 'Выйти',
+  'logout.unsavedTitle': 'Не всё сохранено',
+  'logout.unsaved': 'Последние правки не удалось сохранить. Если выйти сейчас, они пропадут.',
+  'logout.discard': 'Выйти без сохранения',
   'userMenu.guided': 'Режим подсказок',
   'userMenu.guidedHint': 'Пояснения к экранам и планам развития',
   'userMenu.replayGuide': 'Показать подсказку этого экрана',
@@ -312,8 +315,7 @@ export const ru = {
   'history.save': 'Сохранить версию',
   'history.restore': 'Откатить',
   'history.restoreTitle': 'Откатить к этой версии?',
-  'history.restoreConfirm':
-    'Откатить блок к этой версии? Текущая формулировка сохранится в истории.',
+  'history.restoreConfirm': 'Откатить блок к этой версии? Текущее состояние сохранится в истории.',
   'history.empty': 'Версий пока нет.',
 } as const;
 

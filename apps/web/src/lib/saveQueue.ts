@@ -111,6 +111,14 @@ export class SaveQueue<B extends object> {
     return [...this.entries.values()].some((entry) => entry.pending ?? entry.inFlight);
   }
 
+  /** Forgets everything unsaved, for a user who is leaving. */
+  discard(): void {
+    for (const entry of this.entries.values()) {
+      clearTimeout(entry.timer);
+    }
+    this.entries.clear();
+  }
+
   /** The connection is back: do not wait for the next scheduled retry. */
   retryFailed(): void {
     for (const [id, entry] of this.entries) {
@@ -180,6 +188,9 @@ export class SaveQueue<B extends object> {
       try {
         await this.send(id, body);
       } catch (error) {
+        if (this.entries.get(id) !== entry) {
+          return false; // discarded while the request was under way
+        }
         // Newer edits win over the ones that failed to go through.
         entry.pending = { ...body, ...(entry.pending as Partial<B> | null) };
         entry.inFlight = null;

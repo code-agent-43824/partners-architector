@@ -147,6 +147,19 @@ describe('SaveQueue', () => {
     expect(request).not.toHaveBeenCalled();
   });
 
+  it('discard forgets edits, including one whose request fails afterwards', async () => {
+    const { requests, queue } = setup();
+    queue.edit('a', { text: 'x' });
+    queue.edit('b', { text: 'y' }, 60_000);
+    await tick(1000);
+    queue.discard();
+    requests[0]?.fail(offline());
+    await tick(120_000);
+    expect(requests).toHaveLength(1);
+    expect(queue.hasUnsaved()).toBe(false);
+    expect(queue.draft('b')).toBeUndefined();
+  });
+
   it('flushAll reports whether everything was accepted', async () => {
     const { requests, queue } = setup();
     queue.edit('a', { text: 'x' });

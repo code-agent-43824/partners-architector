@@ -67,6 +67,18 @@ export function useUpdateClause(partnershipId: string, sessionId: string) {
 // Module-level on purpose: an unsaved edit must outlive the page it was made on.
 const saveQueues = new Map<string, SaveQueue<UpdateClauseInput>>();
 
+/** Saves what is outstanding in every session; false if something could not be. */
+export async function flushClauseEdits(): Promise<boolean> {
+  const results = await Promise.all([...saveQueues.values()].map((queue) => queue.flushAll()));
+  return results.every(Boolean);
+}
+
+export function discardClauseEdits(): void {
+  for (const queue of saveQueues.values()) {
+    queue.discard();
+  }
+}
+
 /** Autosave of a session's blocks (FR-4.1): debounced, ordered, retried. */
 export function useClauseSaveQueue(
   partnershipId: string,
