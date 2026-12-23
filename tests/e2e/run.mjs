@@ -329,15 +329,27 @@ async function runApiAssertions(baseUrl) {
   const me = await userA.get('/auth/me');
   assert.equal(me.payload.email, emailA);
 
+  // A session ended on the server is refused even if its cookie was kept.
+  const statusWithCookie = async (cookie) =>
+    (await fetch(`${baseUrl}/auth/me`, { headers: { cookie } })).status;
+  const beforeChange = userA.jar.header();
+
   await userA.post(
     '/auth/change-password',
     { currentPassword: 'Password123!', newPassword: 'NewPassword123!' },
     204,
   );
+  assert.equal(await statusWithCookie(beforeChange), 401);
+  await userA.get('/auth/me');
   const oldPasswordClient = apiClient(baseUrl);
   await oldPasswordClient.post('/auth/login', { email: emailA, password: 'Password123!' }, 401);
   const newPasswordClient = apiClient(baseUrl);
   await newPasswordClient.post('/auth/login', { email: emailA, password: 'NewPassword123!' });
+  const beforeLogout = newPasswordClient.jar.header();
+  assert.equal(await statusWithCookie(beforeLogout), 200);
+  await newPasswordClient.post('/auth/logout', undefined, 204);
+  assert.equal(await statusWithCookie(beforeLogout), 401);
+  await userA.get('/auth/me'); // logout ends only that one session
 
   const admin = apiClient(baseUrl);
   await admin.post('/auth/login', { email: AUTH_ADMIN_EMAIL, password: AUTH_ADMIN_PASSWORD });
@@ -345,8 +357,8 @@ async function runApiAssertions(baseUrl) {
   const userAAccount = accounts.payload.find((account) => account.email === emailA);
   assert.ok(userAAccount?.id);
   await admin.patch(`/accounts/${userAAccount.id}/password`, { password: 'ResetPassword123!' });
-  const resetPasswordClient = apiClient(baseUrl);
-  await resetPasswordClient.post('/auth/login', {
+  await userA.get('/auth/me', 401);
+  await userA.post('/auth/login', {
     email: emailA,
     password: 'ResetPassword123!',
   });
@@ -548,6 +560,21 @@ async function runApiAssertions(baseUrl) {
         meaning: { voting: true, profit: true, ownership: true, losses: false },
       },
     },
+  );
+
+  const sharesPath = `/partnerships/${partnershipId}/sessions/${sessionId}/clauses/${sharesClause.id}`;
+  const sharesVersion = await userA.post(`${sharesPath}/versions`, {}, 201);
+  await userA.patch(sharesPath, {
+    structuredData: {
+      shares: { mode: 'manual', allocations: [{ partnerId: partners[0].id, percent: 99 }] },
+    },
+  });
+  const sharesRestored = await userA.post(
+    `${sharesPath}/versions/${sharesVersion.payload.id}/restore`,
+  );
+  assert.deepEqual(
+    sharesRestored.payload.structuredData.shares.allocations.map((a) => a.percent),
+    [40, 30, 30],
   );
 
   const restored = await userA.post(

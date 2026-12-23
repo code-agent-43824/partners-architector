@@ -209,9 +209,13 @@ export class ScenarioService {
     // Re-sanitize on restore: versions snapshotted before the write-side
     // sanitizer went live may still carry unsanitized editor HTML.
     const text = version.text === null ? null : sanitizeClauseHtml(version.text);
+    // Versions saved before shares were recorded hold null: keep the current ones.
+    const structuredData = version.structuredData;
     return this.prisma.$transaction(async (tx) => {
       await tx.clauseVersion.create({ data: this.versionData(clause, null) });
-      if ((text ?? '') !== (clause.text ?? '')) {
+      const sharesChanged =
+        structuredData !== null && !isDeepStrictEqual(structuredData, clause.structuredData ?? {});
+      if ((text ?? '') !== (clause.text ?? '') || sharesChanged) {
         await this.clearSignoffs(tx, clauseId);
       }
       return tx.clause.update({
@@ -220,6 +224,13 @@ export class ScenarioService {
           text,
           rationale: version.rationale,
           status: version.status,
+          naReason:
+            version.status === ClauseStatus.not_applicable
+              ? (version.naReason ?? clause.naReason)
+              : null,
+          ...(structuredData === null
+            ? {}
+            : { structuredData: structuredData as Prisma.InputJsonValue }),
         },
         include: clauseInclude,
       });
@@ -264,7 +275,7 @@ export class ScenarioService {
   }
 
   private versionData(
-    clause: { id: string; text: string | null; rationale: string | null; status: ClauseStatus },
+    clause: Pick<Clause, 'id' | 'text' | 'rationale' | 'status' | 'naReason' | 'structuredData'>,
     note: string | null,
   ) {
     return {
@@ -272,6 +283,8 @@ export class ScenarioService {
       text: clause.text,
       rationale: clause.rationale,
       status: clause.status,
+      naReason: clause.naReason,
+      structuredData: (clause.structuredData ?? {}) as Prisma.InputJsonValue,
       note,
     };
   }

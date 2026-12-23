@@ -277,6 +277,8 @@ describe('ScenarioService', () => {
         text: 'wording',
         rationale: null,
         status: ClauseStatus.agreed,
+        naReason: undefined,
+        structuredData: {},
         note: null,
       },
     });
@@ -346,6 +348,7 @@ describe('ScenarioService', () => {
     it('voids them when a restored version has another text', async () => {
       prisma.clauseVersion.findUnique.mockResolvedValue({
         id: VID,
+        structuredData: null,
         clauseId: CID,
         text: '<p>older</p>',
         rationale: null,
@@ -353,6 +356,40 @@ describe('ScenarioService', () => {
       });
       await service.restoreVersion(architect, PID, SID, CID, VID);
       expect(prisma.clauseSignoff.updateMany).toHaveBeenCalledWith(CLEARED);
+    });
+
+    it('brings the shares of the version back and voids them', async () => {
+      prisma.clauseVersion.findUnique.mockResolvedValue({
+        id: VID,
+        clauseId: CID,
+        text: '<p>wording</p>',
+        rationale: null,
+        status: ClauseStatus.agreed,
+        structuredData: {},
+      });
+      await service.restoreVersion(architect, PID, SID, CID, VID);
+      expect(prisma.clause.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ structuredData: {} }) }),
+      );
+      expect(prisma.clauseSignoff.updateMany).toHaveBeenCalledWith(CLEARED);
+    });
+
+    it('keeps the current shares when the version predates recording them', async () => {
+      prisma.clauseVersion.findUnique.mockResolvedValue({
+        id: VID,
+        clauseId: CID,
+        text: '<p>wording</p>',
+        rationale: null,
+        status: ClauseStatus.agreed,
+        structuredData: null,
+      });
+      await service.restoreVersion(architect, PID, SID, CID, VID);
+      expect(prisma.clause.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.not.objectContaining({ structuredData: expect.anything() }),
+        }),
+      );
+      expect(prisma.clauseSignoff.updateMany).not.toHaveBeenCalled();
     });
 
     it('takes a block out of "agreed" once its text is cleared', async () => {
@@ -389,6 +426,8 @@ describe('ScenarioService', () => {
         text: 'current',
         rationale: 'why',
         status: ClauseStatus.in_progress,
+        naReason: undefined,
+        structuredData: {},
         note: 'checkpoint',
       },
     });
@@ -405,6 +444,7 @@ describe('ScenarioService', () => {
     });
     prisma.clauseVersion.findUnique.mockResolvedValue({
       id: VID,
+      structuredData: null,
       clauseId: CID,
       text: 'old wording',
       rationale: 'old why',
@@ -418,13 +458,20 @@ describe('ScenarioService', () => {
         text: 'current',
         rationale: null,
         status: ClauseStatus.in_progress,
+        naReason: undefined,
+        structuredData: {},
         note: null,
       },
     });
     expect(prisma.clause.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: CID },
-        data: { text: 'old wording', rationale: 'old why', status: ClauseStatus.agreed },
+        data: {
+          text: 'old wording',
+          rationale: 'old why',
+          status: ClauseStatus.agreed,
+          naReason: null,
+        },
       }),
     );
   });
@@ -440,6 +487,7 @@ describe('ScenarioService', () => {
     });
     prisma.clauseVersion.findUnique.mockResolvedValue({
       id: VID,
+      structuredData: null,
       clauseId: CID,
       text: '<p onclick="x">Old</p><script>alert(1)</script>',
       rationale: null,
@@ -449,7 +497,12 @@ describe('ScenarioService', () => {
     await service.restoreVersion(architect, PID, SID, CID, VID);
     expect(prisma.clause.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: { text: '<p>Old</p>', rationale: null, status: ClauseStatus.in_progress },
+        data: {
+          text: '<p>Old</p>',
+          rationale: null,
+          status: ClauseStatus.in_progress,
+          naReason: null,
+        },
       }),
     );
   });
