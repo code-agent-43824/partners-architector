@@ -14,6 +14,8 @@ async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
   app.set('trust proxy', TRUSTED_PROXIES);
+  // A block's text alone may take 50 000 characters, twice that in bytes.
+  app.useBodyParser('json', { limit: '1mb' });
   app.use(cookieParser());
   app.useGlobalFilters(new AllExceptionsFilter(app.get(HttpAdapterHost)));
   app.enableShutdownHooks();
