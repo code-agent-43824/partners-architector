@@ -592,6 +592,57 @@ async function runApiAssertions(baseUrl) {
     100,
   );
 
+  // Two tabs with the same block: the older one is refused, not merged.
+  const clause2Path = `/partnerships/${partnershipId}/sessions/${sessionId}/clauses/${clause2.id}`;
+  const loaded = await userA.get(`/partnerships/${partnershipId}/sessions/${sessionId}/clauses`);
+  const expectedUpdatedAt = loaded.payload[1].updatedAt;
+  await userA.patch(clause2Path, { text: '<p>Вкладка 1</p>', expectedUpdatedAt });
+  const stale = await userA.patch(
+    clause2Path,
+    { text: '<p>Вкладка 2</p>', expectedUpdatedAt },
+    409,
+  );
+  assert.equal(stale.payload.error.code, 'clause_changed');
+  await userA.patch(clause2Path, { text: '<p>Вкладка 1</p>', expectedUpdatedAt }); // a repeat
+
+  // What is wrong with the request is a 4xx.
+  await userA.get('/partnerships/not-a-uuid', 404);
+  await userA.patch(clause2Path, { text: `<p>${'щ'.repeat(49_000)}</p>\0` });
+  await userA.patch(clause2Path, { text: 'щ'.repeat(600_000) }, 413);
+  await userA.patch(
+    clause2Path,
+    {
+      structuredData: {
+        shares: { mode: 'manual', allocations: [{ partnerId: sessionId, percent: 1 }] },
+      },
+    },
+    400,
+  );
+
+  // The cap of five holds for simultaneous requests too.
+  const race = await Promise.all(
+    Array.from({ length: 8 }, (_, i) =>
+      userA.request('POST', `/partnerships/${tooSmallPartnership.payload.id}/partners`, {
+        fullName: `Гонка ${i}`,
+      }),
+    ),
+  );
+  assert.equal(race.filter(({ response }) => response.status === 201).length, 5);
+  assert.equal(race.filter(({ response }) => response.status === 409).length, 3);
+
+  // A completed session and an archived case are read-only until reopened.
+  await userA.post(`/partnerships/${partnershipId}/sessions/${sessionId}/complete`);
+  const locked = await userA.patch(clause2Path, { rationale: 'поздно' }, 409);
+  assert.equal(locked.payload.error.code, 'session_completed');
+  await userA.get(`/partnerships/${partnershipId}/sessions/${sessionId}/clauses`);
+  await userA.post(`/partnerships/${partnershipId}/sessions/${sessionId}/reopen`);
+  await userA.patch(clause2Path, { rationale: 'снова можно' });
+  await userA.post(`/partnerships/${partnershipId}/archive`);
+  await userA.patch(clause2Path, { rationale: 'в архиве' }, 409);
+  await userA.patch(`/partnerships/${partnershipId}`, { notes: 'в архиве' }, 409);
+  await userB.post(`/partnerships/${partnershipId}/partners`, { fullName: 'Чужой' }, 403);
+  await userA.post(`/partnerships/${partnershipId}/restore`);
+
   const demo = apiClient(baseUrl);
   await demo.post('/auth/login', {
     email: DEMO_ARCHITECT_EMAIL,
@@ -616,6 +667,7 @@ async function runApiAssertions(baseUrl) {
     201,
   );
   assert.equal(junkUpload.payload.status, 'received');
+  assert.equal(junkUpload.payload.fileName, 'отчёт.pdf');
   assert.equal(junkUpload.payload.payload, null);
   const pespUpload = await userA.postFile(
     `/partnerships/${partnershipId}/test-imports`,
@@ -773,8 +825,9 @@ async function main() {
     }
 
     log(`starting API on 127.0.0.1:${apiPort}`);
-    apiProcess = spawn('pnpm', ['--filter', '@psa/api', 'start'], {
-      cwd: ROOT,
+    // Not through pnpm: a signal would stop pnpm and leave the API running.
+    apiProcess = spawn(process.execPath, ['dist/main.js'], {
+      cwd: `${ROOT}/apps/api`,
       env: {
         ...process.env,
         NODE_ENV: 'test',
