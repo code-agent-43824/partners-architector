@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
+import { apiErrorMessage } from '../../api/errors';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { t } from '../../i18n';
 import {
@@ -36,6 +37,8 @@ export function AboutStep() {
   }
   const partnership = query.data;
 
+  const manageError = archive.error ?? restore.error ?? remove.error;
+
   function onSave(event: FormEvent) {
     event.preventDefault();
     update.mutate({ name: name.trim(), notes });
@@ -44,20 +47,27 @@ export function AboutStep() {
   return (
     <>
       <form className="card form-panel" onSubmit={onSave}>
-        <label>
-          {t('partnerships.nameLabel')}
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={200} required />
-        </label>
-        <label>
-          {t('partnerships.notesLabel')}
-          <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={4} />
-        </label>
-        <div className="form-actions">
-          <button type="submit" disabled={update.isPending || !name.trim()}>
-            {t('partnerships.save')}
-          </button>
-        </div>
-        {update.isError ? <p className="error">{t('common.error')}</p> : null}
+        <fieldset className="plain" disabled={partnership.status === 'archived'}>
+          <label>
+            {t('partnerships.nameLabel')}
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={200}
+              required
+            />
+          </label>
+          <label>
+            {t('partnerships.notesLabel')}
+            <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={4} />
+          </label>
+          <div className="form-actions">
+            <button type="submit" disabled={update.isPending || !name.trim()}>
+              {t('partnerships.save')}
+            </button>
+          </div>
+          {update.isError ? <p className="error">{apiErrorMessage(update.error)}</p> : null}
+        </fieldset>
       </form>
 
       <div className="step-cta">
@@ -82,6 +92,7 @@ export function AboutStep() {
             {t('partnerships.delete')}
           </button>
         </div>
+        {manageError ? <p className="error">{apiErrorMessage(manageError)}</p> : null}
       </section>
 
       {confirmDelete ? (

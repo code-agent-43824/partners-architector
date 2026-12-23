@@ -1,6 +1,8 @@
 import { type FormEvent, useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { ApiError } from '../api/client';
+import { apiErrorMessage } from '../api/errors';
 import { useChangePassword, useMe } from '../auth/useAuth';
 import { t } from '../i18n';
 
@@ -77,7 +79,13 @@ export function ProfilePage() {
           />
         </label>
         {clientError ? <p className="error">{clientError}</p> : null}
-        {changePassword.isError ? <p className="error">{t('profile.passwordError')}</p> : null}
+        {changePassword.isError ? (
+          <p className="error">
+            {changePassword.error instanceof ApiError && changePassword.error.status === 401
+              ? t('profile.passwordError')
+              : apiErrorMessage(changePassword.error)}
+          </p>
+        ) : null}
         {success ? <p className="success">{t('profile.passwordSaved')}</p> : null}
         <button type="submit" disabled={changePassword.isPending}>
           {t('profile.passwordSubmit')}

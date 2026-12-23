@@ -111,12 +111,15 @@ export class SaveQueue<B extends object> {
     return [...this.entries.values()].some((entry) => entry.pending ?? entry.inFlight);
   }
 
-  /** Forgets everything unsaved, for a user who is leaving. */
-  discard(): void {
-    for (const entry of this.entries.values()) {
-      clearTimeout(entry.timer);
+  /** Forgets what is unsaved: in one item, or in all for a user who is leaving. */
+  discard(id?: string): void {
+    for (const [key, entry] of [...this.entries]) {
+      if (id === undefined || id === key) {
+        clearTimeout(entry.timer);
+        this.entries.delete(key);
+      }
     }
-    this.entries.clear();
+    this.notify();
   }
 
   /** The connection is back: do not wait for the next scheduled retry. */
@@ -211,6 +214,10 @@ export class SaveQueue<B extends object> {
 
   private setState(entry: Entry<B>, state: SaveState): void {
     entry.state = state;
+    this.notify();
+  }
+
+  private notify(): void {
     for (const listener of this.listeners) {
       listener();
     }

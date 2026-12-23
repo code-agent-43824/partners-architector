@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { apiErrorMessage } from '../api/errors';
 import { t, type TranslationKey } from '../i18n';
 import {
   type DivergenceLevel,
@@ -43,8 +44,8 @@ export function DivergenceSummary({ partnershipId }: { partnershipId: string }) 
   if (query.isLoading) {
     return <p className="muted">{t('common.loading')}</p>;
   }
-  if (query.isError || !query.data) {
-    return <p className="error">{t('common.error')}</p>;
+  if (!query.data) {
+    return <p className="error">{apiErrorMessage(query.error)}</p>;
   }
 
   const summary = query.data;

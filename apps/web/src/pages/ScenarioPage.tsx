@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 
-import { apiErrorMessage } from '../api/errors';
+import { apiErrorMessage, errorCode } from '../api/errors';
 import type { Partner } from '../api/partners';
 import type { Clause, ClauseStatus, StructuredData, UpdateClauseInput } from '../api/scenario';
 import {
@@ -17,16 +17,20 @@ import { RichTextEditor } from '../components/RichTextEditor';
 import { SharesEditor } from '../components/SharesEditor';
 import { t, type TranslationKey } from '../i18n';
 import { useSaveState } from '../lib/saveQueue';
+import { SHARES_BLOCK } from '../lib/shares';
 import {
+  acceptNewerVersion,
   useClauses,
   useClauseSaveQueue,
   useClauseVersions,
+  useResolveConflict,
   useRestoreVersion,
   useSaveVersion,
   useSetSignoff,
   useUpdateClause,
 } from '../partnerships/clauseHooks';
 import { useTestImports } from '../partnerships/compatHooks';
+import { usePartnership } from '../partnerships/hooks';
 import { usePartners } from '../partnerships/partnerHooks';
 import {
   highImportanceCount,
@@ -34,6 +38,7 @@ import {
   reactionsByQuestion,
   useQuestionnaireReactions,
 } from '../partnerships/questionnaireHooks';
+import { useReopenSession, useSessions } from '../partnerships/sessionHooks';
 
 const STATUSES: ClauseStatus[] = [
   'not_started',
@@ -61,9 +66,7 @@ const importanceLabelKey: Record<'low' | 'medium' | 'high', TranslationKey> = {
   high: 'questionnaire.importance.high',
 };
 
-// Methodology blocks with structured capture (spec §4.5): №5 final shares
-// (FR-5.7), №6 «смысл долей» flags (FR-5.8).
-const SHARES_BLOCK = 5;
+// Methodology block №6 with the «смысл долей» flags (FR-5.8); №5 is SHARES_BLOCK.
 const MEANING_BLOCK = 6;
 
 /** Plain-text preview of a stored formulation (which may be TipTap HTML). */
@@ -82,7 +85,18 @@ export function ScenarioPage() {
   const testImports = useTestImports(partnershipId);
   const questionnaire = useQuestionnaireReactions(partnershipId);
   const clauses = query.data;
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const archived = usePartnership(partnershipId).data?.status === 'archived';
+  const completed =
+    useSessions(partnershipId).data?.find((s) => s.id === sessionId)?.status === 'completed';
+  const reopen = useReopenSession(partnershipId);
+  // The focused block is in the address, so that a reload returns to it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedNumber = Number(searchParams.get('block'));
+  const select = useCallback(
+    (clause: Clause) =>
+      setSearchParams({ block: String(clause.question.number) }, { replace: true }),
+    [setSearchParams],
+  );
 
   // D9: yellow/red zones of the latest compatibility-test import, mapped to
   // question numbers — they adapt the TOC and the focused block.
@@ -98,9 +112,9 @@ export function ScenarioPage() {
     if (!clauses || clauses.length === 0) {
       return 0;
     }
-    const i = clauses.findIndex((c) => c.id === selectedId);
+    const i = clauses.findIndex((c) => c.question.number === selectedNumber);
     return i >= 0 ? i : 0;
-  }, [clauses, selectedId]);
+  }, [clauses, selectedNumber]);
 
   // FR-3.2: linear forward/back navigation between blocks.
   const go = useCallback(
@@ -111,10 +125,10 @@ export function ScenarioPage() {
       const next = Math.min(Math.max(selectedIndex + delta, 0), clauses.length - 1);
       const target = clauses[next];
       if (target) {
-        setSelectedId(target.id);
+        select(target);
       }
     },
-    [clauses, selectedIndex],
+    [clauses, select, selectedIndex],
   );
 
   // Keyboard navigation — only when not typing and no dialog is open.
@@ -148,8 +162,8 @@ export function ScenarioPage() {
   if (query.isLoading) {
     return <p className="muted">{t('common.loading')}</p>;
   }
-  if (query.isError || !clauses) {
-    return <p className="error">{t('common.error')}</p>;
+  if (!clauses) {
+    return <p className="error">{apiErrorMessage(query.error)}</p>;
   }
 
   const partners = partnersQuery.data ?? [];
@@ -189,6 +203,22 @@ export function ScenarioPage() {
         {t('scenario.agreedOf')}: {agreed} / {total} · {t('scenario.heavyOpen')}: {heavyOpen} ·{' '}
         {t('scenario.disputedParked')}: {disputedParked}
       </p>
+      {archived || completed ? (
+        <p className="closed-notice">
+          {archived ? t('partnerships.archivedNotice') : t('sessions.completedNotice')}
+          {archived ? null : (
+            <button
+              type="button"
+              className="link"
+              disabled={reopen.isPending}
+              onClick={() => reopen.mutate(sessionId)}
+            >
+              {t('sessions.reopen')}
+            </button>
+          )}
+          {reopen.isError ? <span className="error">{apiErrorMessage(reopen.error)}</span> : null}
+        </p>
+      ) : null}
       {attention.size > 0 ? (
         <p className="compat-banner">
           <span className="zone-chip zone-yellow" aria-hidden="true" />
@@ -225,7 +255,7 @@ export function ScenarioPage() {
                     type="button"
                     className={`toc-item${clause.id === selected.id ? ' active' : ''}`}
                     aria-current={clause.id === selected.id ? 'true' : undefined}
-                    onClick={() => setSelectedId(clause.id)}
+                    onClick={() => select(clause)}
                   >
                     <span
                       className={`dot dot-${clause.status}`}
@@ -295,6 +325,7 @@ export function ScenarioPage() {
               partnersLoaded={partnersLoaded}
               attention={attention.get(selected.question.number)}
               reactions={reactions.get(selected.question.number)}
+              readOnly={archived || completed}
             />
           </div>
         </div>
@@ -315,6 +346,8 @@ interface ClauseCardProps {
   attention?: AttentionZone[];
   /** What partners said about this question in the questionnaire (D10). */
   reactions?: QuestionnaireReaction[];
+  /** The session is completed or the case archived. */
+  readOnly: boolean;
 }
 
 type Dialog = { kind: 'na' } | { kind: 'restore'; versionId: string } | null;
@@ -327,6 +360,7 @@ function ClauseCard({
   partnersLoaded,
   attention,
   reactions,
+  readOnly,
 }: ClauseCardProps) {
   const update = useUpdateClause(partnershipId, sessionId);
   const queue = useClauseSaveQueue(partnershipId, sessionId);
@@ -345,6 +379,22 @@ function ClauseCard({
   );
   const [dialog, setDialog] = useState<Dialog>(null);
   const [naReason, setNaReason] = useState(clause.naReason ?? '');
+
+  const resolveConflict = useResolveConflict(partnershipId, sessionId);
+
+  function show(stored: Clause) {
+    setText(stored.text ?? '');
+    setRationale(stored.rationale ?? '');
+    setStructuredData(stored.structuredData ?? {});
+    setNaReason(stored.naReason ?? '');
+  }
+
+  // The block was changed elsewhere and nothing here is waiting to be saved.
+  useEffect(() => {
+    if (!queue.draft(clause.id) && acceptNewerVersion(clause)) {
+      show(clause);
+    }
+  }, [queue, clause]);
 
   // Leaving the block: no reason to wait for the debounce any longer.
   useEffect(() => () => void queue.flush(clause.id), [queue, clause.id]);
@@ -406,10 +456,7 @@ function ClauseCard({
           { clauseId: clause.id, versionId },
           {
             onSuccess: (updated) => {
-              setText(updated.text ?? '');
-              setRationale(updated.rationale ?? '');
-              setStructuredData(updated.structuredData ?? {});
-              setNaReason(updated.naReason ?? '');
+              show(updated);
               setDialog(null);
             },
           },
@@ -425,6 +472,7 @@ function ClauseCard({
   const hasText = text.trim().length > 0;
   const signoffByPartner = new Map(clause.signoffs.map((s) => [s.partnerId, s]));
   const saveError = save.phase === 'error' ? save.error : update.isError ? update.error : undefined;
+  const conflict = save.phase === 'error' && errorCode(save.error) === 'clause_changed';
   const saving = save.phase === 'saving' || update.isPending;
   const allAgreed =
     partners.length > 0 && partners.every((p) => signoffByPartner.get(p.id)?.agreed);
@@ -502,120 +550,157 @@ function ClauseCard({
         </p>
       ) : null}
 
-      <div className="field">
-        <span className="field-label">{t('capture.textLabel')}</span>
-        <RichTextEditor value={text} onChange={editText} ariaLabel={t('capture.textLabel')} />
-      </div>
-      <label>
-        {t('capture.rationaleLabel')}
-        <textarea
-          value={rationale}
-          onChange={(event) => editRationale(event.target.value)}
-          rows={2}
-        />
-      </label>
-
-      {clause.question.number === SHARES_BLOCK ? (
-        partnersLoaded ? (
-          <SharesEditor
-            partners={partners}
-            value={structuredData.shares}
-            onChange={(shares) => editStructuredData({ shares })}
-          />
-        ) : (
-          <p className="muted">{t('common.loading')}</p>
-        )
-      ) : null}
-      {clause.question.number === MEANING_BLOCK ? (
-        <MeaningEditor
-          value={structuredData.meaning}
-          onChange={(meaning) => editStructuredData({ meaning })}
-        />
-      ) : null}
-
-      {partners.length > 0 ? (
-        <div className="signoffs">
-          <span className="muted">{t('capture.signoffs')}:</span>
-          {partners.map((partner) => (
-            <label key={partner.id} className="checkbox">
-              <input
-                type="checkbox"
-                checked={signoffByPartner.get(partner.id)?.agreed ?? false}
-                disabled={signoff.isPending}
-                onChange={(event) => {
-                  const agreed = event.target.checked;
-                  void queue.afterSaving(clause.id, () =>
-                    signoff.mutateAsync({ clauseId: clause.id, partnerId: partner.id, agreed }),
-                  );
-                }}
-              />
-              {partner.fullName}
-            </label>
+      {conflict ? (
+        <div className="conflict" role="alert">
+          <strong>{t('conflict.title')}</strong>
+          <p>{t('conflict.text')}</p>
+          {([true, false] as const).map((keepMine) => (
+            <button
+              key={String(keepMine)}
+              type="button"
+              className={keepMine ? undefined : 'button-secondary'}
+              disabled={resolveConflict.isPending}
+              onClick={() =>
+                resolveConflict.mutate(
+                  { clauseId: clause.id, keepMine },
+                  { onSuccess: (stored) => stored && show(stored) },
+                )
+              }
+            >
+              {keepMine ? t('conflict.keepMine') : t('conflict.takeTheirs')}
+            </button>
           ))}
-          {allAgreed ? <span className="badge badge-agreed">{t('capture.confirmed')}</span> : null}
-          {clause.signoffs.some((s) => s.agreed) ? (
-            <span className="muted">{t('capture.signoffsHint')}</span>
+          {resolveConflict.isError ? (
+            <p className="error">{apiErrorMessage(resolveConflict.error)}</p>
           ) : null}
         </div>
       ) : null}
 
-      <div className="clause-foot">
-        <label className="status-control">
-          {t('scenario.statusLabel')}
-          <select
-            value={clause.status}
-            disabled={saving}
-            onChange={(event) => onStatusChange(event.target.value as ClauseStatus)}
-          >
-            {STATUSES.map((status) => (
-              <option key={status} value={status} disabled={status === 'agreed' && !hasText}>
-                {t(statusLabelKey[status])}
-              </option>
-            ))}
-          </select>
+      <fieldset className="plain" disabled={readOnly}>
+        <div className="field">
+          <span className="field-label">{t('capture.textLabel')}</span>
+          <RichTextEditor
+            value={text}
+            onChange={editText}
+            ariaLabel={t('capture.textLabel')}
+            readOnly={readOnly}
+          />
+        </div>
+        <label>
+          {t('capture.rationaleLabel')}
+          <textarea
+            value={rationale}
+            onChange={(event) => editRationale(event.target.value)}
+            rows={2}
+          />
         </label>
-        <span className={`save-state ${saveError ? 'save-error' : 'muted'}`}>
-          {saving
-            ? t('capture.saving')
-            : saveError
-              ? apiErrorMessage(saveError)
-              : save.phase === 'saved'
-                ? t('capture.saved')
-                : ''}
-        </span>
-        {saveError && !saving ? (
-          <button
-            type="button"
-            className="link"
-            onClick={() => {
-              if (save.phase === 'error') {
-                void queue.flush(clause.id);
-              } else if (update.variables) {
-                update.mutate(update.variables);
-              }
-            }}
-          >
-            {t('common.retry')}
-          </button>
+
+        {clause.question.number === SHARES_BLOCK ? (
+          partnersLoaded ? (
+            <SharesEditor
+              partners={partners}
+              value={structuredData.shares}
+              onChange={(shares) => editStructuredData({ shares })}
+            />
+          ) : (
+            <p className="muted">{t('common.loading')}</p>
+          )
         ) : null}
-      </div>
+        {clause.question.number === MEANING_BLOCK ? (
+          <MeaningEditor
+            value={structuredData.meaning}
+            onChange={(meaning) => editStructuredData({ meaning })}
+          />
+        ) : null}
+
+        {partners.length > 0 ? (
+          <div className="signoffs">
+            <span className="muted">{t('capture.signoffs')}:</span>
+            {partners.map((partner) => (
+              <label key={partner.id} className="checkbox">
+                <input
+                  type="checkbox"
+                  checked={signoffByPartner.get(partner.id)?.agreed ?? false}
+                  disabled={signoff.isPending}
+                  onChange={(event) => {
+                    const agreed = event.target.checked;
+                    void queue.afterSaving(clause.id, () =>
+                      signoff.mutateAsync({ clauseId: clause.id, partnerId: partner.id, agreed }),
+                    );
+                  }}
+                />
+                {partner.fullName}
+              </label>
+            ))}
+            {allAgreed ? (
+              <span className="badge badge-agreed">{t('capture.confirmed')}</span>
+            ) : null}
+            {clause.signoffs.some((s) => s.agreed) ? (
+              <span className="muted">{t('capture.signoffsHint')}</span>
+            ) : null}
+          </div>
+        ) : null}
+
+        <div className="clause-foot">
+          <label className="status-control">
+            {t('scenario.statusLabel')}
+            <select
+              value={clause.status}
+              disabled={saving}
+              onChange={(event) => onStatusChange(event.target.value as ClauseStatus)}
+            >
+              {STATUSES.map((status) => (
+                <option key={status} value={status} disabled={status === 'agreed' && !hasText}>
+                  {t(statusLabelKey[status])}
+                </option>
+              ))}
+            </select>
+          </label>
+          <span className={`save-state ${saveError ? 'save-error' : 'muted'}`}>
+            {saving
+              ? t('capture.saving')
+              : saveError
+                ? apiErrorMessage(saveError)
+                : save.phase === 'saved'
+                  ? t('capture.saved')
+                  : ''}
+          </span>
+          {saveError && !saving && !conflict ? (
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                if (save.phase === 'error') {
+                  void queue.flush(clause.id);
+                } else if (update.variables) {
+                  update.mutate(update.variables);
+                }
+              }}
+            >
+              {t('common.retry')}
+            </button>
+          ) : null}
+        </div>
+      </fieldset>
 
       <div className="versions">
         <button type="button" className="link" onClick={() => setShowVersions((value) => !value)}>
           {showVersions ? t('history.hide') : t('history.show')}
         </button>
-        <button
-          type="button"
-          className="link"
-          disabled={saveVersion.isPending}
-          onClick={() =>
-            void queue.afterSaving(clause.id, () =>
-              saveVersion.mutateAsync({ clauseId: clause.id }),
-            )
-          }
-        >
-          {t('history.save')}
-        </button>
+        {readOnly ? null : (
+          <button
+            type="button"
+            className="link"
+            disabled={saveVersion.isPending}
+            onClick={() =>
+              void queue.afterSaving(clause.id, () =>
+                saveVersion.mutateAsync({ clauseId: clause.id }),
+              )
+            }
+          >
+            {t('history.save')}
+          </button>
+        )}
         {showVersions ? (
           <ul className="list versions-list">
             {versions.isLoading ? <li className="muted">{t('common.loading')}</li> : null}
@@ -632,14 +717,16 @@ function ClauseCard({
                     <span className="muted"> — {previewText(version.text)}</span>
                   ) : null}
                 </span>
-                <button
-                  type="button"
-                  className="link"
-                  disabled={restoreVersion.isPending}
-                  onClick={() => setDialog({ kind: 'restore', versionId: version.id })}
-                >
-                  {t('history.restore')}
-                </button>
+                {readOnly ? null : (
+                  <button
+                    type="button"
+                    className="link"
+                    disabled={restoreVersion.isPending}
+                    onClick={() => setDialog({ kind: 'restore', versionId: version.id })}
+                  >
+                    {t('history.restore')}
+                  </button>
+                )}
               </li>
             ))}
           </ul>

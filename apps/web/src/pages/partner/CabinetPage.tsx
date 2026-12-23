@@ -2,6 +2,7 @@ import { Link, useParams } from 'react-router-dom';
 
 import { t } from '../../i18n';
 import { useCabinet } from '../../partner/cabinetHooks';
+import { CabinetError } from './CabinetError';
 
 /**
  * Partner cabinet home (D10): who this is for, what the questionnaire is for,
@@ -14,13 +15,8 @@ export function CabinetPage() {
   if (query.isLoading) {
     return <p className="muted">{t('common.loading')}</p>;
   }
-  if (query.isError || !query.data) {
-    return (
-      <section className="card cabinet-invalid">
-        <h1>{t('cabinet.invalidTitle')}</h1>
-        <p className="muted">{t('cabinet.invalidHint')}</p>
-      </section>
-    );
+  if (!query.data) {
+    return <CabinetError error={query.error} onRetry={() => void query.refetch()} />;
   }
 
   const cabinet = query.data;
@@ -53,7 +49,9 @@ export function CabinetPage() {
           {t('cabinet.markedOf')}: {cabinet.marked} / {cabinet.total} · {t('cabinet.answered')}:{' '}
           {cabinet.answered}
         </p>
-        {cabinet.status === 'submitted' ? (
+        {cabinet.closed ? (
+          <p className="muted">{t('cabinet.closed')}</p>
+        ) : cabinet.status === 'submitted' ? (
           <p className="muted">{t('cabinet.submittedHint')}</p>
         ) : null}
       </section>

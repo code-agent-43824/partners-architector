@@ -1,5 +1,7 @@
-import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router-dom';
+import { Link, NavLink, Outlet, useMatch, useNavigate, useParams } from 'react-router-dom';
 
+import { ApiError } from '../../api/client';
+import { apiErrorMessage } from '../../api/errors';
 import { MIN_PARTNERS } from '../../api/partners';
 import { t } from '../../i18n';
 import { useTestImports } from '../../partnerships/compatHooks';
@@ -17,6 +19,7 @@ import { useSessions } from '../../partnerships/sessionHooks';
 export function PartnershipLayout() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
+  const onAbout = useMatch('/partnerships/:id') !== null;
   const query = usePartnership(id);
   const partners = usePartners(id);
   const sessions = useSessions(id);
@@ -25,11 +28,18 @@ export function PartnershipLayout() {
   if (query.isLoading) {
     return <p className="muted">{t('common.loading')}</p>;
   }
-  if (query.isError || !query.data) {
-    return <p className="error">{t('detail.notFound')}</p>;
+  if (!query.data) {
+    return (
+      <p className="error">
+        {query.error instanceof ApiError && query.error.status === 404
+          ? t('detail.notFound')
+          : apiErrorMessage(query.error)}
+      </p>
+    );
   }
 
   const partnership = query.data;
+  const archived = partnership.status === 'archived';
   const tagLabels = partnership.typeTags.map((tag) => PARTNERSHIP_TAG_LABELS[tag]).join(', ');
   const partnersDone = (partners.data?.length ?? 0) >= MIN_PARTNERS;
   const compatDone = (testImports.data?.length ?? 0) > 0;
@@ -99,7 +109,11 @@ export function PartnershipLayout() {
         ))}
       </nav>
 
-      <Outlet />
+      {archived ? <p className="closed-notice">{t('partnerships.archivedNotice')}</p> : null}
+      {/* The first step stays usable: it holds «Восстановить». */}
+      <fieldset className="plain" disabled={archived && !onAbout}>
+        <Outlet />
+      </fieldset>
     </>
   );
 }

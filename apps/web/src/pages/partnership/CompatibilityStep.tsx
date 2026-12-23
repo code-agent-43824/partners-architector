@@ -1,6 +1,8 @@
 import { type ChangeEvent, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
+import { ApiError } from '../../api/client';
+import { apiErrorMessage } from '../../api/errors';
 import {
   activeImport,
   BLOCK_LABELS,
@@ -71,7 +73,13 @@ export function CompatibilityStep() {
             {upload.isPending ? t('compat.importBusy') : t('compat.importButton')}
           </button>
         </div>
-        {upload.isError ? <p className="error">{t('compat.uploadError')}</p> : null}
+        {upload.isError ? (
+          <p className="error">
+            {upload.error instanceof ApiError && upload.error.status === 413
+              ? t('compat.uploadError')
+              : apiErrorMessage(upload.error)}
+          </p>
+        ) : null}
 
         {imports.data && imports.data.length > 0 ? (
           <ul className="compat-import-list">
@@ -292,7 +300,7 @@ function ZonesEditor({ partnershipId, record }: { partnershipId: string; record:
           {t('compat.saveZones')}
         </button>
         {saved ? <span className="muted">{t('compat.zonesSaved')}</span> : null}
-        {save.isError ? <span className="error">{t('common.error')}</span> : null}
+        {save.isError ? <span className="error">{apiErrorMessage(save.error)}</span> : null}
       </div>
     </section>
   );

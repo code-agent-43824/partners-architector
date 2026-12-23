@@ -82,6 +82,8 @@ export interface UpdateClauseInput {
   text?: string | null;
   rationale?: string | null;
   structuredData?: StructuredData;
+  /** The `updatedAt` of the block the change was made to. */
+  expectedUpdatedAt?: string;
 }
 
 export function listClauses(partnershipId: string, sessionId: string): Promise<Clause[]> {

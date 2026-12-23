@@ -21,6 +21,8 @@ export interface CabinetView {
   partnershipName: string;
   partnerName: string;
   status: InviteStatus;
+  /** The case is archived: the answers can no longer be changed. */
+  closed: boolean;
   submittedAt: string | null;
   marked: number;
   answered: number;

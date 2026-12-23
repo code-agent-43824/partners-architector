@@ -160,6 +160,15 @@ describe('SaveQueue', () => {
     expect(queue.draft('b')).toBeUndefined();
   });
 
+  it('discard can forget one item and leave the others', async () => {
+    const { queue } = setup();
+    queue.edit('a', { text: 'x' });
+    queue.edit('b', { text: 'y' });
+    queue.discard('a');
+    expect(queue.draft('a')).toBeUndefined();
+    expect(queue.draft('b')).toEqual({ text: 'y' });
+  });
+
   it('flushAll reports whether everything was accepted', async () => {
     const { requests, queue } = setup();
     queue.edit('a', { text: 'x' });

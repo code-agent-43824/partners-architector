@@ -91,6 +91,41 @@ section h3 {
   color: var(--muted-ink);
 }
 
+input:disabled,
+textarea:disabled,
+select:disabled,
+.rte-content[contenteditable='false'] {
+  color: var(--muted-ink);
+  background: transparent;
+  cursor: default;
+}
+
+/* Groups controls only to switch them off together. */
+fieldset.plain {
+  display: contents;
+}
+
+.closed-notice,
+.conflict {
+  margin: 0.35rem 0 0.9rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--warn);
+  border-radius: 8px;
+  background: var(--warn-bg);
+}
+
+.closed-notice .link {
+  margin-left: 0.6rem;
+}
+
+.conflict p {
+  margin: 0.3rem 0 0.6rem;
+}
+
+.conflict button {
+  margin-right: 0.6rem;
+}
+
 .muted {
   color: var(--muted-ink);
 }

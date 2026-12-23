@@ -1,13 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { listPartners } from '../api/partners';
+import { listClauses } from '../api/scenario';
 import {
   completeSession,
   type CreateSessionInput,
   createSession,
   deleteSession,
   listSessions,
+  reopenSession,
   startSession,
 } from '../api/sessions';
+import { completionState } from '../lib/completion';
+import { SHARES_BLOCK } from '../lib/shares';
+import { flushClauseEdits } from './clauseHooks';
 
 const sessionsKey = (partnershipId: string) => ['sessions', partnershipId];
 
@@ -45,6 +51,29 @@ export function useCompleteSession(partnershipId: string) {
   const invalidate = useInvalidateSessions(partnershipId);
   return useMutation({
     mutationFn: (sessionId: string) => completeSession(partnershipId, sessionId),
+    onSuccess: invalidate,
+  });
+}
+
+/** Looks at the session as it is stored now, before asking whether to complete it. */
+export function useCompletionCheck(partnershipId: string) {
+  return useMutation({
+    mutationFn: async (sessionId: string) => {
+      const saved = await flushClauseEdits();
+      const [clauses, partners] = await Promise.all([
+        listClauses(partnershipId, sessionId),
+        listPartners(partnershipId),
+      ]);
+      const partnerIds = partners.map((partner) => partner.id);
+      return { sessionId, saved, state: completionState(clauses, partnerIds, SHARES_BLOCK) };
+    },
+  });
+}
+
+export function useReopenSession(partnershipId: string) {
+  const invalidate = useInvalidateSessions(partnershipId);
+  return useMutation({
+    mutationFn: (sessionId: string) => reopenSession(partnershipId, sessionId),
     onSuccess: invalidate,
   });
 }

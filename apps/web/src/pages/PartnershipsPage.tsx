@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { apiErrorMessage } from '../api/errors';
 import type { PartnershipTag } from '../api/partnerships';
 import { t } from '../i18n';
 import { useCreatePartnership, usePartnerships } from '../partnerships/hooks';
@@ -64,7 +65,7 @@ export function PartnershipsPage() {
         <button type="submit" disabled={create.isPending || !name.trim()}>
           {t('partnerships.create')}
         </button>
-        {create.isError ? <p className="error">{t('common.error')}</p> : null}
+        {create.isError ? <p className="error">{apiErrorMessage(create.error)}</p> : null}
       </form>
 
       <div className="toolbar">
@@ -81,7 +82,7 @@ export function PartnershipsPage() {
       </div>
 
       {list.isLoading ? <p className="muted">{t('common.loading')}</p> : null}
-      {list.isError ? <p className="error">{t('common.error')}</p> : null}
+      {list.isError ? <p className="error">{apiErrorMessage(list.error)}</p> : null}
       {list.data && list.data.length === 0 ? (
         <p className="muted">{t('partnerships.empty')}</p>
       ) : null}

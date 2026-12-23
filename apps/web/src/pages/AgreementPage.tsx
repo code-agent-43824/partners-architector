@@ -2,6 +2,7 @@ import { Link, useParams } from 'react-router-dom';
 
 import type { AgreementMeaning, AgreementSection } from '../api/agreement';
 import type { ClauseStatus } from '../api/scenario';
+import { apiErrorMessage } from '../api/errors';
 import { t, type TranslationKey } from '../i18n';
 import { sanitizeHtml } from '../lib/sanitizeHtml';
 import { useAgreement } from '../partnerships/agreementHooks';
@@ -33,8 +34,8 @@ export function AgreementPage() {
   if (query.isLoading) {
     return <p className="muted">{t('common.loading')}</p>;
   }
-  if (query.isError || !query.data) {
-    return <p className="error">{t('common.error')}</p>;
+  if (!query.data) {
+    return <p className="error">{apiErrorMessage(query.error)}</p>;
   }
 
   const doc = query.data;

@@ -1,17 +1,21 @@
 import { type FormEvent, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
+import { apiErrorMessage } from '../../api/errors';
 import { MIN_PARTNERS } from '../../api/partners';
 import type { Session, SessionKind } from '../../api/sessions';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { QuestionnaireStatus } from '../../components/QuestionnaireStatus';
 import { t, type TranslationKey } from '../../i18n';
+import type { CompletionState } from '../../lib/completion';
 import { usePartners } from '../../partnerships/partnerHooks';
 import { useQuestionnaireSummary } from '../../partnerships/questionnaireHooks';
 import {
   useCompleteSession,
+  useCompletionCheck,
   useCreateSession,
   useDeleteSession,
+  useReopenSession,
   useSessions,
   useStartSession,
 } from '../../partnerships/sessionHooks';
@@ -51,11 +55,15 @@ export function SessionsStep() {
   const [baselineSessionId, setBaselineSessionId] = useState('');
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [confirmStart, setConfirmStart] = useState<Session | null>(null);
+  const reopen = useReopenSession(partnershipId);
+  const check = useCompletionCheck(partnershipId);
 
   const sessions = list.data ?? [];
   const partnerCount = partners.data?.length ?? 0;
   const canStart = partnerCount >= MIN_PARTNERS;
   const reviewWithoutBaseline = kind === 'review' && !baselineSessionId;
+
+  const actionError = start.error ?? check.error ?? complete.error ?? reopen.error ?? remove.error;
 
   function scenarioPath(sessionId: string) {
     return `/partnerships/${partnershipId}/sessions/${sessionId}`;
@@ -99,7 +107,7 @@ export function SessionsStep() {
       {partnerCount < MIN_PARTNERS ? <p className="muted">{t('sessions.needPartners')}</p> : null}
       <QuestionnaireStatus partnershipId={partnershipId} />
       {list.isLoading ? <p className="muted">{t('common.loading')}</p> : null}
-      {list.isError ? <p className="error">{t('common.error')}</p> : null}
+      {list.isError ? <p className="error">{apiErrorMessage(list.error)}</p> : null}
       {list.data && sessions.length === 0 ? <p className="muted">{t('sessions.empty')}</p> : null}
 
       <ul className="list">
@@ -139,10 +147,20 @@ export function SessionsStep() {
                 <button
                   type="button"
                   className="link"
-                  onClick={() => complete.mutate(session.id)}
+                  onClick={() => check.mutate(session.id)}
                   disabled={complete.isPending}
                 >
                   {t('sessions.complete')}
+                </button>
+              ) : null}
+              {session.status === 'completed' ? (
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => reopen.mutate(session.id)}
+                  disabled={reopen.isPending}
+                >
+                  {t('sessions.reopen')}
                 </button>
               ) : null}
               <button
@@ -156,7 +174,10 @@ export function SessionsStep() {
           </li>
         ))}
       </ul>
-      {start.isError ? <p className="error">{t('common.error')}</p> : null}
+      {actionError ? <p className="error">{apiErrorMessage(actionError)}</p> : null}
+      {check.data && !check.data.saved ? (
+        <p className="error">{t('sessions.completeUnsaved')}</p>
+      ) : null}
 
       <form className="card form-panel" onSubmit={onCreate}>
         <h3>{t('sessions.new')}</h3>
@@ -191,7 +212,7 @@ export function SessionsStep() {
           {t('sessions.create')}
         </button>
         {reviewWithoutBaseline ? <p className="muted">{t('sessions.baselineHint')}</p> : null}
-        {create.isError ? <p className="error">{t('common.error')}</p> : null}
+        {create.isError ? <p className="error">{apiErrorMessage(create.error)}</p> : null}
       </form>
 
       {confirmStart ? (
@@ -207,6 +228,21 @@ export function SessionsStep() {
             startNow(session);
           }}
         />
+      ) : null}
+
+      {check.data?.saved ? (
+        <ConfirmDialog
+          title={t('sessions.completeTitle')}
+          message={t('sessions.completeHint')}
+          confirmLabel={t('sessions.complete')}
+          busy={complete.isPending}
+          onCancel={() => check.reset()}
+          onConfirm={() =>
+            complete.mutate(check.data.sessionId, { onSettled: () => check.reset() })
+          }
+        >
+          <CompletionWarnings state={check.data.state} />
+        </ConfirmDialog>
       ) : null}
 
       {deleteId ? (
@@ -226,4 +262,23 @@ export function SessionsStep() {
       ) : null}
     </section>
   );
+}
+
+/** What is still open (FR-2.5); completing is the architect's decision either way. */
+function CompletionWarnings({ state }: { state: CompletionState }) {
+  const warnings = [
+    state.open > 0
+      ? `${t('sessions.completeOpen')}: ${state.open}` +
+        (state.openHeavy > 0 ? `, ${t('sessions.completeOpenHeavy')}: ${state.openHeavy}` : '')
+      : null,
+    state.unconfirmed > 0 ? `${t('sessions.completeUnconfirmed')}: ${state.unconfirmed}` : null,
+    state.sharesTotal !== null ? `${t('sessions.completeShares')}: ${state.sharesTotal}%` : null,
+  ].filter((warning) => warning !== null);
+  return warnings.length > 0 ? (
+    <ul className="warn-text">
+      {warnings.map((warning) => (
+        <li key={warning}>{warning}</li>
+      ))}
+    </ul>
+  ) : null;
 }

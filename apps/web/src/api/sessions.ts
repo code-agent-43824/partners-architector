@@ -43,6 +43,12 @@ export function completeSession(partnershipId: string, sessionId: string): Promi
   });
 }
 
+export function reopenSession(partnershipId: string, sessionId: string): Promise<Session> {
+  return apiFetch<Session>(`/partnerships/${partnershipId}/sessions/${sessionId}/reopen`, {
+    method: 'POST',
+  });
+}
+
 export function deleteSession(partnershipId: string, sessionId: string): Promise<void> {
   return apiFetch<void>(`/partnerships/${partnershipId}/sessions/${sessionId}`, {
     method: 'DELETE',

@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from 'react';
 
+import { apiErrorMessage } from '../api/errors';
 import { MAX_PARTNERS, MIN_PARTNERS, type Partner } from '../api/partners';
 import { t } from '../i18n';
 import {
@@ -67,7 +68,7 @@ export function PartnersSection({ partnershipId }: { partnershipId: string }) {
       <h2>{t('partners.title')}</h2>
       {partners.length < MIN_PARTNERS ? <p className="muted">{t('partners.minHint')}</p> : null}
       {list.isLoading ? <p className="muted">{t('common.loading')}</p> : null}
-      {list.isError ? <p className="error">{t('common.error')}</p> : null}
+      {list.isError ? <p className="error">{apiErrorMessage(list.error)}</p> : null}
       {list.data && partners.length === 0 ? <p className="muted">{t('partners.empty')}</p> : null}
 
       <ul className="list">
@@ -125,7 +126,7 @@ export function PartnersSection({ partnershipId }: { partnershipId: string }) {
           {t('partners.add')}
         </button>
         {atMax ? <p className="muted">{t('partners.maxReached')}</p> : null}
-        {add.isError ? <p className="error">{t('common.error')}</p> : null}
+        {add.isError ? <p className="error">{apiErrorMessage(add.error)}</p> : null}
       </form>
     </section>
   );

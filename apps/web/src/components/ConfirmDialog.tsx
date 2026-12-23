@@ -1,9 +1,12 @@
+import type { ReactNode } from 'react';
+
 import { t } from '../i18n';
 import { Modal } from './Modal';
 
 interface ConfirmDialogProps {
   title: string;
   message: string;
+  children?: ReactNode;
   confirmLabel: string;
   cancelLabel?: string;
   danger?: boolean;
@@ -16,6 +19,7 @@ interface ConfirmDialogProps {
 export function ConfirmDialog({
   title,
   message,
+  children,
   confirmLabel,
   cancelLabel,
   danger,
@@ -44,6 +48,7 @@ export function ConfirmDialog({
       }
     >
       <p>{message}</p>
+      {children}
     </Modal>
   );
 }

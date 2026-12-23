@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
+import { apiErrorMessage } from '../../api/errors';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { t, type TranslationKey } from '../../i18n';
 import { type SaveQueue, useSaveState } from '../../lib/saveQueue';
@@ -12,6 +13,7 @@ import {
   useCabinet,
   useSubmitQuestionnaire,
 } from '../../partner/cabinetHooks';
+import { CabinetError } from './CabinetError';
 
 const IMPORTANCE_OPTIONS: { value: Importance; labelKey: TranslationKey }[] = [
   { value: 'low', labelKey: 'questionnaire.importance.low' },
@@ -49,13 +51,8 @@ export function QuestionnairePage() {
   if (query.isLoading) {
     return <p className="muted">{t('common.loading')}</p>;
   }
-  if (query.isError || !query.data) {
-    return (
-      <section className="card cabinet-invalid">
-        <h1>{t('cabinet.invalidTitle')}</h1>
-        <p className="muted">{t('cabinet.invalidHint')}</p>
-      </section>
-    );
+  if (!query.data) {
+    return <CabinetError error={query.error} onRetry={() => void query.refetch()} />;
   }
 
   const cabinet = query.data;
@@ -81,36 +78,41 @@ export function QuestionnairePage() {
       </p>
       <p className="cabinet-lead">{t('questionnaire.lead')}</p>
 
-      {groups.map((group) => (
-        <section key={group.category} className="questionnaire-group">
-          <h2 className="questionnaire-group-title">{group.category}</h2>
-          {group.items.map((question) => (
-            <QuestionCard key={question.id} queue={queue} question={question} />
-          ))}
-        </section>
-      ))}
+      {cabinet.closed ? <p className="closed-notice">{t('cabinet.closed')}</p> : null}
+      <fieldset className="plain" disabled={cabinet.closed}>
+        {groups.map((group) => (
+          <section key={group.category} className="questionnaire-group">
+            <h2 className="questionnaire-group-title">{group.category}</h2>
+            {group.items.map((question) => (
+              <QuestionCard key={question.id} queue={queue} question={question} />
+            ))}
+          </section>
+        ))}
+      </fieldset>
 
-      <section className="card questionnaire-submit">
-        {cabinet.status === 'submitted' ? (
-          <>
-            <p>{t('questionnaire.submittedTitle')}</p>
-            <p className="muted">{t('cabinet.submittedHint')}</p>
-          </>
-        ) : (
-          <>
-            <p>{t('questionnaire.submitLead')}</p>
-            <button
-              type="button"
-              disabled={submit.isPending}
-              onClick={() => setConfirmSubmit(true)}
-            >
-              {t('questionnaire.submit')}
-            </button>
-          </>
-        )}
-        {unsaved ? <p className="error">{t('questionnaire.unsaved')}</p> : null}
-        {submit.isError ? <p className="error">{t('common.error')}</p> : null}
-      </section>
+      {cabinet.closed ? null : (
+        <section className="card questionnaire-submit">
+          {cabinet.status === 'submitted' ? (
+            <>
+              <p>{t('questionnaire.submittedTitle')}</p>
+              <p className="muted">{t('cabinet.submittedHint')}</p>
+            </>
+          ) : (
+            <>
+              <p>{t('questionnaire.submitLead')}</p>
+              <button
+                type="button"
+                disabled={submit.isPending}
+                onClick={() => setConfirmSubmit(true)}
+              >
+                {t('questionnaire.submit')}
+              </button>
+            </>
+          )}
+          {unsaved ? <p className="error">{t('questionnaire.unsaved')}</p> : null}
+          {submit.isError ? <p className="error">{apiErrorMessage(submit.error)}</p> : null}
+        </section>
+      )}
 
       {confirmSubmit ? (
         <ConfirmDialog

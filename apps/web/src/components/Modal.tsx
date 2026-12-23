@@ -8,21 +8,48 @@ interface ModalProps {
   footer?: ReactNode;
 }
 
+const FOCUSABLE = 'button, input, select, textarea, a[href]';
+
+/** Tab goes round within the dialog instead of on to the page behind it. */
+function keepFocusInside(dialog: HTMLElement, event: KeyboardEvent): void {
+  const items = [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+    (item) => !item.matches(':disabled'),
+  );
+  const first = items[0];
+  const last = items.at(-1);
+  const active = document.activeElement;
+  const leaving = event.shiftKey ? active === first || active === dialog : active === last;
+  if (!first || !last) {
+    event.preventDefault();
+  } else if (leaving || !dialog.contains(active)) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+  }
+}
+
 /**
  * Accessible modal dialog rendered into `document.body`: dims the page,
- * closes on Escape or a click on the backdrop, and moves focus into the
- * dialog. Replaces the browser's `window.confirm/prompt`.
+ * closes on Escape or a click on the backdrop, keeps the focus inside while it
+ * is open and gives it back afterwards. Replaces the browser's `window.confirm/prompt`.
  */
 export function Modal({ title, onClose, children, footer }: ModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
+  // Read while rendering: an `autoFocus` field takes the focus before any effect.
+  const openerRef = useRef(document.activeElement);
 
   // Only once, when the dialog opens: repeating this on a re-render would pull
   // the focus out of a field the user is typing in.
   useEffect(() => {
     const dialog = dialogRef.current;
+    const opener = openerRef.current;
     if (dialog && !dialog.contains(document.activeElement)) {
       dialog.focus();
     }
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) {
+        opener.focus();
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -30,6 +57,8 @@ export function Modal({ title, onClose, children, footer }: ModalProps) {
       if (event.key === 'Escape') {
         event.stopPropagation();
         onClose();
+      } else if (event.key === 'Tab' && dialogRef.current) {
+        keepFocusInside(dialogRef.current, event);
       }
     }
     document.addEventListener('keydown', onKey);

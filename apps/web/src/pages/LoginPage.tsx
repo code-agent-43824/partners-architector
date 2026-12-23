@@ -1,6 +1,8 @@
 import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { ApiError } from '../api/client';
+import { apiErrorMessage } from '../api/errors';
 import { useLogin } from '../auth/useAuth';
 import { t } from '../i18n';
 
@@ -41,7 +43,13 @@ export function LoginPage() {
               required
             />
           </label>
-          {login.isError && <p className="error">{t('login.error')}</p>}
+          {login.isError && (
+            <p className="error">
+              {login.error instanceof ApiError && login.error.status === 401
+                ? t('login.error')
+                : apiErrorMessage(login.error)}
+            </p>
+          )}
           <button type="submit" disabled={login.isPending}>
             {t('login.submit')}
           </button>

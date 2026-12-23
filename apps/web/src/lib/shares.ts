@@ -1,5 +1,8 @@
 import type { SharesData } from '../api/scenario';
 
+/** The methodology block that holds the final shares (spec §4.5, FR-5.7). */
+export const SHARES_BLOCK = 5;
+
 /** What the user typed, as a percentage within 0–100 (empty or invalid = 0). */
 export function parsePercent(raw: string): number {
   const value = Number.parseFloat(raw);
