@@ -179,6 +179,8 @@ export const ru = {
   'questionnaire.submit': 'Отправить архитектору',
   'questionnaire.submitConfirm':
     'Отправить ответы архитектору? Дополнить или изменить их можно и после отправки.',
+  'questionnaire.unsaved':
+    'Часть ответов не сохранилась, поэтому опросник не отправлен. Проверьте подключение и отправьте ещё раз.',
   'questionnaire.submittedTitle': 'Ответы отправлены архитектору.',
   'poll.title': 'Опросник партнёров',
   'poll.readiness': 'Готовность опросника',
@@ -263,6 +265,8 @@ export const ru = {
   'capture.saved': 'Сохранено',
   'capture.saveError': 'Не удалось сохранить',
   'capture.signoffs': 'Подтверждения партнёров',
+  'capture.signoffsHint':
+    'Изменение формулировки, долей или их смысла снимет подтверждения партнёров.',
   'capture.confirmed': '✓ подтверждено всеми',
   'shares.title': 'Итоговые доли',
   'shares.manualMode': 'Ввести итоговые доли вручную',

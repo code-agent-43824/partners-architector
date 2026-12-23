@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMemo } from 'react';
 
 import { apiFetch } from '../api/client';
+import { attachToWindow, SaveQueue } from '../lib/saveQueue';
 
 export type Importance = 'low' | 'medium' | 'high';
 export type InviteStatus = 'sent' | 'opened' | 'submitted';
@@ -37,24 +39,36 @@ export function useCabinet(token: string) {
   });
 }
 
-export interface SaveAnswerInput {
-  questionId: string;
+export interface AnswerInput {
   importance?: Importance | null;
   text?: string | null;
 }
 
-export function useSaveAnswer(token: string) {
+// Module-level on purpose: an unsaved answer must outlive the page it was made on.
+const saveQueues = new Map<string, SaveQueue<AnswerInput>>();
+
+/** Autosave of the questionnaire's answers, by question id. */
+export function useAnswerSaveQueue(token: string): SaveQueue<AnswerInput> {
   const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ questionId, ...body }: SaveAnswerInput) =>
-      apiFetch<CabinetView>(`/public/questionnaire/${token}/answers/${questionId}`, {
-        method: 'PATCH',
-        body,
-      }),
-    // The server returns the whole cabinet, so the progress counters and the
-    // status stay correct without a refetch (same pattern as clause autosave).
-    onSuccess: (view) => qc.setQueryData(cabinetKey(token), view),
-  });
+  return useMemo(() => {
+    let queue = saveQueues.get(token);
+    if (!queue) {
+      queue = new SaveQueue<AnswerInput>(async (questionId, body) => {
+        // The server returns the whole cabinet, so the progress counters and the
+        // status stay correct without a refetch (same pattern as clause autosave).
+        const view = await apiFetch<CabinetView>(
+          `/public/questionnaire/${token}/answers/${questionId}`,
+          { method: 'PATCH', body },
+        );
+        // A cabinet requested before this save must not bring the old answer back.
+        await qc.cancelQueries({ queryKey: cabinetKey(token) });
+        qc.setQueryData(cabinetKey(token), view);
+      }, 800);
+      attachToWindow(queue);
+      saveQueues.set(token, queue);
+    }
+    return queue;
+  }, [qc, token]);
 }
 
 export function useSubmitQuestionnaire(token: string) {

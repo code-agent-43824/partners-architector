@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { t, type TranslationKey } from '../../i18n';
+import { type SaveQueue, useSaveState } from '../../lib/saveQueue';
 import {
+  type AnswerInput,
   type CabinetQuestion,
   type Importance,
+  useAnswerSaveQueue,
   useCabinet,
-  useSaveAnswer,
   useSubmitQuestionnaire,
 } from '../../partner/cabinetHooks';
 
@@ -26,7 +28,23 @@ export function QuestionnairePage() {
   const { token = '' } = useParams();
   const query = useCabinet(token);
   const submit = useSubmitQuestionnaire(token);
+  const queue = useAnswerSaveQueue(token);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [unsaved, setUnsaved] = useState(false);
+
+  async function onSubmit() {
+    setSubmitting(true);
+    // «Отправить» promises the architect every answer, so all must be saved.
+    const allSaved = await queue.flushAll();
+    setSubmitting(false);
+    setUnsaved(!allSaved);
+    if (allSaved) {
+      submit.mutate(undefined, { onSuccess: () => setConfirmSubmit(false) });
+    } else {
+      setConfirmSubmit(false);
+    }
+  }
 
   if (query.isLoading) {
     return <p className="muted">{t('common.loading')}</p>;
@@ -67,7 +85,7 @@ export function QuestionnairePage() {
         <section key={group.category} className="questionnaire-group">
           <h2 className="questionnaire-group-title">{group.category}</h2>
           {group.items.map((question) => (
-            <QuestionCard key={question.id} token={token} question={question} />
+            <QuestionCard key={question.id} queue={queue} question={question} />
           ))}
         </section>
       ))}
@@ -90,6 +108,7 @@ export function QuestionnairePage() {
             </button>
           </>
         )}
+        {unsaved ? <p className="error">{t('questionnaire.unsaved')}</p> : null}
         {submit.isError ? <p className="error">{t('common.error')}</p> : null}
       </section>
 
@@ -98,41 +117,38 @@ export function QuestionnairePage() {
           title={t('questionnaire.submit')}
           message={t('questionnaire.submitConfirm')}
           confirmLabel={t('questionnaire.submit')}
-          busy={submit.isPending}
+          busy={submitting || submit.isPending}
           onCancel={() => setConfirmSubmit(false)}
-          onConfirm={() => submit.mutate(undefined, { onSuccess: () => setConfirmSubmit(false) })}
+          onConfirm={() => void onSubmit()}
         />
       ) : null}
     </>
   );
 }
 
-function QuestionCard({ token, question }: { token: string; question: CabinetQuestion }) {
-  const save = useSaveAnswer(token);
-  const [text, setText] = useState(question.text ?? '');
-  const [saved, setSaved] = useState(false);
-  const savedTextRef = useRef(question.text ?? '');
+function QuestionCard({
+  queue,
+  question,
+}: {
+  queue: SaveQueue<AnswerInput>;
+  question: CabinetQuestion;
+}) {
+  const save = useSaveState(queue, question.id);
+  // What is still on its way to the server shows as already entered.
+  const { importance, text: initialText } = { ...question, ...queue.draft(question.id) };
+  const [text, setText] = useState(initialText ?? '');
 
-  // Autosave the free-text answer with a short debounce, like the architect's
-  // formulation editor; importance clicks save immediately.
-  useEffect(() => {
-    if (text === savedTextRef.current) {
-      return;
-    }
-    const handle = setTimeout(() => {
-      savedTextRef.current = text;
-      save.mutate({ questionId: question.id, text }, { onSuccess: () => setSaved(true) });
-    }, 800);
-    return () => clearTimeout(handle);
-  }, [text, question.id]);
+  function editText(value: string) {
+    setText(value);
+    queue.edit(question.id, { text: value });
+  }
 
   function setImportance(value: Importance) {
-    const next = question.importance === value ? null : value;
-    save.mutate({ questionId: question.id, importance: next }, { onSuccess: () => setSaved(true) });
+    queue.edit(question.id, { importance: importance === value ? null : value }, 0);
   }
 
   return (
-    <article className={`card q-card${question.importance ? ' marked' : ''}`}>
+    <article className={`card q-card${importance ? ' marked' : ''}`}>
       <div className="q-head">
         <span className="q-num">{question.number}</span>
         <strong className="q-title">{question.title}</strong>
@@ -151,9 +167,9 @@ function QuestionCard({ token, question }: { token: string; question: CabinetQue
               key={option.value}
               type="button"
               role="radio"
-              aria-checked={question.importance === option.value}
+              aria-checked={importance === option.value}
               className={`zone-option imp-${option.value}${
-                question.importance === option.value ? ' selected' : ''
+                importance === option.value ? ' selected' : ''
               }`}
               onClick={() => setImportance(option.value)}
             >
@@ -170,16 +186,24 @@ function QuestionCard({ token, question }: { token: string; question: CabinetQue
           rows={2}
           maxLength={4000}
           placeholder={t('questionnaire.answerPlaceholder')}
-          onChange={(event) => {
-            setSaved(false);
-            setText(event.target.value);
-          }}
+          onChange={(event) => editText(event.target.value)}
         />
       </label>
 
       <p className="q-state muted">
-        {save.isPending ? t('capture.saving') : saved ? t('capture.saved') : ''}
-        {save.isError ? <span className="error">{t('capture.saveError')}</span> : null}
+        {save.phase === 'saving'
+          ? t('capture.saving')
+          : save.phase === 'saved'
+            ? t('capture.saved')
+            : ''}
+        {save.phase === 'error' ? (
+          <>
+            <span className="error">{t('capture.saveError')}</span>{' '}
+            <button type="button" className="link" onClick={() => void queue.flush(question.id)}>
+              {t('common.retry')}
+            </button>
+          </>
+        ) : null}
       </p>
     </article>
   );

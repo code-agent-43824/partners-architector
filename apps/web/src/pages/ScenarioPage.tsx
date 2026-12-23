@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
 import { apiErrorMessage } from '../api/errors';
@@ -16,10 +16,11 @@ import { Modal } from '../components/Modal';
 import { RichTextEditor } from '../components/RichTextEditor';
 import { SharesEditor } from '../components/SharesEditor';
 import { t, type TranslationKey } from '../i18n';
+import { useSaveState } from '../lib/saveQueue';
 import {
   useClauses,
+  useClauseSaveQueue,
   useClauseVersions,
-  useFlushClause,
   useRestoreVersion,
   useSaveVersion,
   useSetSignoff,
@@ -64,30 +65,6 @@ const importanceLabelKey: Record<'low' | 'medium' | 'high', TranslationKey> = {
 // (FR-5.7), №6 «смысл долей» flags (FR-5.8).
 const SHARES_BLOCK = 5;
 const MEANING_BLOCK = 6;
-
-interface SavedSnapshot {
-  text: string;
-  rationale: string;
-  structured: string;
-}
-
-/** A PATCH body of only the capture fields that changed since the last save. */
-function changedBody(
-  saved: SavedSnapshot,
-  next: { text: string; rationale: string; structuredData: StructuredData },
-): UpdateClauseInput | null {
-  const body: UpdateClauseInput = {};
-  if (next.text !== saved.text) {
-    body.text = next.text;
-  }
-  if (next.rationale !== saved.rationale) {
-    body.rationale = next.rationale;
-  }
-  if (JSON.stringify(next.structuredData) !== saved.structured) {
-    body.structuredData = next.structuredData;
-  }
-  return Object.keys(body).length > 0 ? body : null;
-}
 
 /** Plain-text preview of a stored formulation (which may be TipTap HTML). */
 function previewText(html: string): string {
@@ -347,65 +324,47 @@ function ClauseCard({
   reactions,
 }: ClauseCardProps) {
   const update = useUpdateClause(partnershipId, sessionId);
-  const flush = useFlushClause(partnershipId, sessionId);
+  const queue = useClauseSaveQueue(partnershipId, sessionId);
+  const save = useSaveState(queue, clause.id);
   const signoff = useSetSignoff(partnershipId, sessionId);
   const [showVersions, setShowVersions] = useState(false);
   const versions = useClauseVersions(partnershipId, sessionId, clause.id, showVersions);
   const saveVersion = useSaveVersion(partnershipId, sessionId);
   const restoreVersion = useRestoreVersion(partnershipId, sessionId);
-  const [text, setText] = useState(clause.text ?? '');
-  const [rationale, setRationale] = useState(clause.rationale ?? '');
-  const [structuredData, setStructuredData] = useState<StructuredData>(clause.structuredData ?? {});
-  const [saved, setSaved] = useState(false);
+  // An edit the server has not confirmed yet goes over the block's last known state.
+  const [initial] = useState(() => ({ ...clause, ...queue.draft(clause.id) }));
+  const [text, setText] = useState(initial.text ?? '');
+  const [rationale, setRationale] = useState(initial.rationale ?? '');
+  const [structuredData, setStructuredData] = useState<StructuredData>(
+    initial.structuredData ?? {},
+  );
   const [dialog, setDialog] = useState<Dialog>(null);
   const [naReason, setNaReason] = useState(clause.naReason ?? '');
-  const savedRef = useRef({
-    text: clause.text ?? '',
-    rationale: clause.rationale ?? '',
-    structured: JSON.stringify(clause.structuredData ?? {}),
-  });
-  const latestRef = useRef({ text, rationale, structuredData });
-  latestRef.current = { text, rationale, structuredData };
 
-  // FR-4.1/5.7: autosave changed capture fields with a short debounce (≤ 2s).
-  useEffect(() => {
-    const body = changedBody(savedRef.current, { text, rationale, structuredData });
-    if (!body) {
-      return;
+  // Leaving the block: no reason to wait for the debounce any longer.
+  useEffect(() => () => void queue.flush(clause.id), [queue, clause.id]);
+
+  function edit(patch: UpdateClauseInput) {
+    if (update.isError) {
+      update.reset(); // the message is about an earlier attempt
     }
-    const handle = setTimeout(() => {
-      update.mutate(
-        { clauseId: clause.id, body },
-        {
-          onSuccess: () => {
-            savedRef.current = { text, rationale, structured: JSON.stringify(structuredData) };
-            setSaved(true);
-          },
-        },
-      );
-    }, 1000);
-    return () => clearTimeout(handle);
-  }, [text, rationale, structuredData, clause.id, update.mutate]);
-
-  // Flush any pending edit when the focused block unmounts (block switch).
-  useEffect(() => {
-    return () => {
-      const latest = latestRef.current;
-      const body = changedBody(savedRef.current, latest);
-      if (body) {
-        flush(clause.id, body);
-      }
-    };
-  }, [flush, clause.id]);
+    queue.edit(clause.id, patch);
+  }
 
   function editText(value: string) {
-    setSaved(false);
     setText(value);
+    edit({ text: value });
   }
 
   function editRationale(value: string) {
-    setSaved(false);
     setRationale(value);
+    edit({ rationale: value });
+  }
+
+  function editStructuredData(patch: StructuredData) {
+    const next = { ...structuredData, ...patch };
+    setStructuredData(next);
+    edit({ structuredData: next });
   }
 
   function onStatusChange(status: ClauseStatus) {
@@ -417,12 +376,9 @@ function ClauseCard({
       setDialog({ kind: 'na' });
       return;
     }
-    if (status === 'agreed') {
-      // Include the current text so the API's agreed-requires-text guard sees it.
-      update.mutate({ clauseId: clause.id, body: { status, text, rationale } });
-      return;
-    }
-    update.mutate({ clauseId: clause.id, body: { status } });
+    void queue.afterSaving(clause.id, () =>
+      update.mutateAsync({ clauseId: clause.id, body: { status } }),
+    );
   }
 
   function confirmNa() {
@@ -430,33 +386,39 @@ function ClauseCard({
     if (!reason) {
       return;
     }
-    update.mutate(
-      { clauseId: clause.id, body: { status: 'not_applicable', naReason: reason } },
-      { onSuccess: () => setDialog(null) },
+    void queue.afterSaving(clause.id, () =>
+      update.mutateAsync(
+        { clauseId: clause.id, body: { status: 'not_applicable', naReason: reason } },
+        { onSuccess: () => setDialog(null) },
+      ),
     );
   }
 
   function confirmRestore(versionId: string) {
-    restoreVersion.mutate(
-      { clauseId: clause.id, versionId },
-      {
-        onSuccess: (updated) => {
-          setText(updated.text ?? '');
-          setRationale(updated.rationale ?? '');
-          savedRef.current = {
-            text: updated.text ?? '',
-            rationale: updated.rationale ?? '',
-            structured: savedRef.current.structured,
-          };
-          setSaved(false);
-          setDialog(null);
-        },
-      },
-    );
+    void queue
+      .afterSaving(clause.id, () =>
+        restoreVersion.mutateAsync(
+          { clauseId: clause.id, versionId },
+          {
+            onSuccess: (updated) => {
+              setText(updated.text ?? '');
+              setRationale(updated.rationale ?? '');
+              setDialog(null);
+            },
+          },
+        ),
+      )
+      .then((saved) => {
+        if (!saved) {
+          setDialog(null); // the save error is on the block itself
+        }
+      });
   }
 
   const hasText = text.trim().length > 0;
   const signoffByPartner = new Map(clause.signoffs.map((s) => [s.partnerId, s]));
+  const saveError = save.phase === 'error' ? save.error : update.isError ? update.error : undefined;
+  const saving = save.phase === 'saving' || update.isPending;
   const allAgreed =
     partners.length > 0 && partners.every((p) => signoffByPartner.get(p.id)?.agreed);
 
@@ -550,19 +512,13 @@ function ClauseCard({
         <SharesEditor
           partners={partners}
           value={structuredData.shares}
-          onChange={(shares) => {
-            setSaved(false);
-            setStructuredData((prev) => ({ ...prev, shares }));
-          }}
+          onChange={(shares) => editStructuredData({ shares })}
         />
       ) : null}
       {clause.question.number === MEANING_BLOCK ? (
         <MeaningEditor
           value={structuredData.meaning}
-          onChange={(meaning) => {
-            setSaved(false);
-            setStructuredData((prev) => ({ ...prev, meaning }));
-          }}
+          onChange={(meaning) => editStructuredData({ meaning })}
         />
       ) : null}
 
@@ -575,18 +531,20 @@ function ClauseCard({
                 type="checkbox"
                 checked={signoffByPartner.get(partner.id)?.agreed ?? false}
                 disabled={signoff.isPending}
-                onChange={(event) =>
-                  signoff.mutate({
-                    clauseId: clause.id,
-                    partnerId: partner.id,
-                    agreed: event.target.checked,
-                  })
-                }
+                onChange={(event) => {
+                  const agreed = event.target.checked;
+                  void queue.afterSaving(clause.id, () =>
+                    signoff.mutateAsync({ clauseId: clause.id, partnerId: partner.id, agreed }),
+                  );
+                }}
               />
               {partner.fullName}
             </label>
           ))}
           {allAgreed ? <span className="badge badge-agreed">{t('capture.confirmed')}</span> : null}
+          {clause.signoffs.some((s) => s.agreed) ? (
+            <span className="muted">{t('capture.signoffsHint')}</span>
+          ) : null}
         </div>
       ) : null}
 
@@ -595,7 +553,7 @@ function ClauseCard({
           {t('scenario.statusLabel')}
           <select
             value={clause.status}
-            disabled={update.isPending}
+            disabled={saving}
             onChange={(event) => onStatusChange(event.target.value as ClauseStatus)}
           >
             {STATUSES.map((status) => (
@@ -605,20 +563,26 @@ function ClauseCard({
             ))}
           </select>
         </label>
-        <span className={`save-state ${update.isError ? 'save-error' : 'muted'}`}>
-          {update.isPending
+        <span className={`save-state ${saveError ? 'save-error' : 'muted'}`}>
+          {saving
             ? t('capture.saving')
-            : update.isError
-              ? apiErrorMessage(update.error)
-              : saved
+            : saveError
+              ? apiErrorMessage(saveError)
+              : save.phase === 'saved'
                 ? t('capture.saved')
                 : ''}
         </span>
-        {update.isError && update.variables ? (
+        {saveError && !saving ? (
           <button
             type="button"
             className="link"
-            onClick={() => update.variables && update.mutate(update.variables)}
+            onClick={() => {
+              if (save.phase === 'error') {
+                void queue.flush(clause.id);
+              } else if (update.variables) {
+                update.mutate(update.variables);
+              }
+            }}
           >
             {t('common.retry')}
           </button>
@@ -633,7 +597,11 @@ function ClauseCard({
           type="button"
           className="link"
           disabled={saveVersion.isPending}
-          onClick={() => saveVersion.mutate({ clauseId: clause.id })}
+          onClick={() =>
+            void queue.afterSaving(clause.id, () =>
+              saveVersion.mutateAsync({ clauseId: clause.id }),
+            )
+          }
         >
           {t('history.save')}
         </button>
@@ -679,7 +647,7 @@ function ClauseCard({
               <button
                 type="button"
                 className="danger"
-                disabled={!naReason.trim() || update.isPending}
+                disabled={!naReason.trim() || saving}
                 onClick={confirmNa}
               >
                 {t('scenario.naConfirm')}
@@ -698,7 +666,7 @@ function ClauseCard({
               placeholder={t('scenario.naReasonPrompt')}
             />
           </label>
-          {update.isError ? <p className="error">{apiErrorMessage(update.error)}</p> : null}
+          {saveError ? <p className="error">{apiErrorMessage(saveError)}</p> : null}
         </Modal>
       ) : null}
 
