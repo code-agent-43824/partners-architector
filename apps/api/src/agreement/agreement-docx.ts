@@ -54,6 +54,17 @@ const STATUS_LABELS: Record<ClauseStatus, string> = {
   [ClauseStatus.not_applicable]: 'неактуально',
 };
 
+/**
+ * XML 1.0 has no way to write most control characters: one of them, pasted in
+ * from another program, makes Word refuse the whole file. Vertical tab and form
+ * feed are Word's own line and page breaks, so they become spaces.
+ */
+function xmlSafe(text: string): string {
+  return text
+    .replace(/[\v\f]/g, ' ')
+    .replace(/[^\t\n\r\u{20}-\u{D7FF}\u{E000}-\u{FFFD}\u{10000}-\u{10FFFF}]/gu, '');
+}
+
 interface RunStyle {
   bold?: boolean;
   italics?: boolean;
@@ -65,7 +76,8 @@ function textRuns(nodes: DomNode[], style: RunStyle): TextRun[] {
   const runs: TextRun[] = [];
   for (const node of nodes) {
     if (isText(node)) {
-      const text = (node.data ?? '').replace(/\s+/g, ' ');
+      // Clean again: parsing has decoded entities such as `&#1;`.
+      const text = xmlSafe(node.data ?? '').replace(/\s+/g, ' ');
       if (text) {
         runs.push(
           new TextRun({
@@ -105,7 +117,7 @@ export function htmlToParagraphs(html: string): Paragraph[] {
   function walkBlocks(nodes: DomNode[]): void {
     for (const node of nodes) {
       if (isText(node)) {
-        const text = (node.data ?? '').trim();
+        const text = xmlSafe(node.data ?? '').trim();
         if (text) {
           paragraphs.push(new Paragraph({ children: [new TextRun(text)] }));
         }
@@ -289,7 +301,10 @@ function sectionChildren(section: AgreementSection): (Paragraph | Table)[] {
   return children;
 }
 
-export function buildAgreementDocx(doc: AgreementDocument): Document {
+export function buildAgreementDocx(source: AgreementDocument): Document {
+  const doc = JSON.parse(JSON.stringify(source), (_key, value: unknown) =>
+    typeof value === 'string' ? xmlSafe(value) : value,
+  ) as AgreementDocument;
   const participants =
     doc.participants.length > 0
       ? doc.participants.map((p) => (p.role ? `${p.fullName} (${p.role})` : p.fullName)).join(', ')

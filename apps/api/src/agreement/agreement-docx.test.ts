@@ -75,8 +75,8 @@ describe('htmlToParagraphs', () => {
 });
 
 describe('agreementDocxBuffer', () => {
-  it('produces a valid docx containing the session protocol', async () => {
-    const doc: AgreementDocument = {
+  function makeDoc(): AgreementDocument {
+    return {
       partnershipName: 'Кофейня «Третье место»',
       participants: [
         { fullName: 'Иван Петров', role: 'Сооснователь' },
@@ -126,8 +126,28 @@ describe('agreementDocxBuffer', () => {
         },
       ],
     };
+  }
 
-    const buffer = await agreementDocxBuffer(doc);
+  it('leaves out characters that XML cannot hold, wherever they were typed', async () => {
+    const doc = makeDoc();
+    doc.partnershipName = 'Кофейня\u0000';
+    doc.participants[0]!.fullName = 'Иван\uFFFF Петров\uD800';
+    doc.sections[0]!.rationale = 'строка\u000bпосле Shift+Enter 👍';
+    doc.sections[0]!.text = '<p>до&#1;после\u001f</p>';
+    doc.sections[1]!.naReason = 'не\u000cнаш';
+
+    const xml = extractDocumentXml(await agreementDocxBuffer(doc));
+    expect(xml).not.toMatch(
+      /[^\t\n\r\u{20}-\u{D7FF}\u{E000}-\u{FFFD}\u{10000}-\u{10FFFF}]|&#x?(1|0|b);/iu,
+    );
+    expect(xml).toContain('строка после Shift+Enter 👍');
+    expect(xml).toContain('допосле');
+    expect(xml).toContain('Иван Петров');
+    expect(xml).toContain('не наш');
+  });
+
+  it('produces a valid docx containing the session protocol', async () => {
+    const buffer = await agreementDocxBuffer(makeDoc());
     // docx = zip: PK magic.
     expect(buffer.subarray(0, 2).toString('latin1')).toBe('PK');
 
