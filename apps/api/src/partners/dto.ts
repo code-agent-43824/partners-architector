@@ -20,6 +20,6 @@ export const updatePartnerSchema = z
 export type UpdatePartnerDto = z.infer<typeof updatePartnerSchema>;
 
 export const reorderPartnersSchema = z.object({
-  ids: z.array(z.string().uuid()).min(1).max(MAX_PARTNERS),
+  ids: z.array(z.guid()).min(1).max(MAX_PARTNERS),
 });
 export type ReorderPartnersDto = z.infer<typeof reorderPartnersSchema>;

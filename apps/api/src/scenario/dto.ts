@@ -12,7 +12,7 @@ import { z } from 'zod';
  * (D3 agreement) predictable.
  */
 const shareAllocationSchema = z.object({
-  partnerId: z.string().uuid(),
+  partnerId: z.guid(),
   percent: z.number().min(0).max(100),
 });
 

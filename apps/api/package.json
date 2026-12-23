@@ -21,22 +21,22 @@
     "seed": "tsx src/seed/seed.run.ts"
   },
   "dependencies": {
-    "@nestjs/common": "^11.0.0",
+    "@nestjs/common": "^11.2.15",
     "@nestjs/config": "^4.0.0",
-    "@nestjs/core": "^11.0.0",
+    "@nestjs/core": "^11.2.15",
     "@nestjs/jwt": "^11.0.0",
-    "@nestjs/platform-express": "^11.0.0",
+    "@nestjs/platform-express": "^11.2.15",
     "@nestjs/throttler": "^6.4.0",
     "@node-rs/argon2": "^2.0.2",
     "@prisma/client": "^6.2.0",
     "cookie-parser": "^1.4.7",
     "docx": "9.7.1",
-    "htmlparser2": "10.1.0",
+    "htmlparser2": "12.0.0",
     "playwright-core": "1.61.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
-    "sanitize-html": "^2.17.5",
-    "zod": "^3.24.0"
+    "sanitize-html": "^2.19.0",
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.0",

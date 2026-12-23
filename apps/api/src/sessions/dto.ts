@@ -5,7 +5,7 @@ export const createSessionSchema = z
   .object({
     kind: z.nativeEnum(SessionKind),
     title: z.string().trim().max(200).optional(),
-    baselineSessionId: z.string().uuid().optional(),
+    baselineSessionId: z.guid().optional(),
   })
   .refine((value) => value.kind !== SessionKind.review || value.baselineSessionId !== undefined, {
     message: 'A review session requires a baseline session',
