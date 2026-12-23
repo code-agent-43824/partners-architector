@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   type Clause,
@@ -11,7 +13,7 @@ import type { AuthUser } from '../auth/auth.types';
 import { assertCanAccessOwned } from '../common/ownership';
 import { PrismaService } from '../prisma/prisma.service';
 import type { SaveVersionDto, SetSignoffDto, UpdateClauseDto } from './dto';
-import { sanitizeClauseHtml } from './html-sanitizer';
+import { hasClauseContent, sanitizeClauseHtml } from './html-sanitizer';
 
 /** Question fields surfaced alongside a clause for the scenario walk (FR-3.3). */
 const questionSelect = {
@@ -103,13 +105,20 @@ export class ScenarioService {
       // FR-3.4: "agreed" is only available when there is agreement text —
       // counting sanitized text being set in the same request.
       const effectiveText = text !== undefined ? text : clause.text;
-      if (dto.status === ClauseStatus.agreed && !effectiveText?.trim()) {
+      if (dto.status === ClauseStatus.agreed && !hasClauseContent(effectiveText)) {
         throw new ConflictException('A block can be marked agreed only when it has agreement text');
       }
       statusData.status = dto.status;
       // FR-3.6: keep the reason only while the block is "not applicable".
       statusData.naReason =
         dto.status === ClauseStatus.not_applicable ? (dto.naReason ?? null) : null;
+    } else if (
+      text !== undefined &&
+      clause.status === ClauseStatus.agreed &&
+      !hasClauseContent(text)
+    ) {
+      // FR-3.4 again: a block whose text was cleared is no longer agreed.
+      statusData.status = ClauseStatus.in_progress;
     }
 
     const data = {
@@ -128,16 +137,27 @@ export class ScenarioService {
     // agreed formulation as a version alongside the update.
     const becameAgreed =
       dto.status === ClauseStatus.agreed && clause.status !== ClauseStatus.agreed;
-    if (!becameAgreed) {
+    // FR-4.3: partners confirm particular content, so changing it voids their
+    // sign-offs. The rationale only explains the wording and keeps them.
+    const contentChanged =
+      (text !== undefined && (text ?? '') !== (clause.text ?? '')) ||
+      (dto.structuredData !== undefined &&
+        !isDeepStrictEqual(dto.structuredData, clause.structuredData));
+    if (!becameAgreed && !contentChanged) {
       return this.prisma.clause.update({ where: { id: clauseId }, data, include: clauseInclude });
     }
     return this.prisma.$transaction(async (tx) => {
+      if (contentChanged) {
+        await this.clearSignoffs(tx, clauseId);
+      }
       const updated = await tx.clause.update({
         where: { id: clauseId },
         data,
         include: clauseInclude,
       });
-      await tx.clauseVersion.create({ data: this.versionData(updated, null) });
+      if (becameAgreed) {
+        await tx.clauseVersion.create({ data: this.versionData(updated, null) });
+      }
       return updated;
     });
   }
@@ -186,14 +206,18 @@ export class ScenarioService {
     if (!version || version.clauseId !== clauseId) {
       throw new NotFoundException('Version not found');
     }
+    // Re-sanitize on restore: versions snapshotted before the write-side
+    // sanitizer went live may still carry unsanitized editor HTML.
+    const text = version.text === null ? null : sanitizeClauseHtml(version.text);
     return this.prisma.$transaction(async (tx) => {
       await tx.clauseVersion.create({ data: this.versionData(clause, null) });
+      if ((text ?? '') !== (clause.text ?? '')) {
+        await this.clearSignoffs(tx, clauseId);
+      }
       return tx.clause.update({
         where: { id: clauseId },
         data: {
-          // Re-sanitize on restore: versions snapshotted before the write-side
-          // sanitizer went live may still carry unsanitized editor HTML.
-          text: version.text === null ? null : sanitizeClauseHtml(version.text),
+          text,
           rationale: version.rationale,
           status: version.status,
         },
@@ -230,6 +254,13 @@ export class ScenarioService {
       throw new NotFoundException('Clause not found');
     }
     return clause;
+  }
+
+  private async clearSignoffs(tx: Prisma.TransactionClient, clauseId: string): Promise<void> {
+    await tx.clauseSignoff.updateMany({
+      where: { clauseId, agreed: true },
+      data: { agreed: false, signedAt: null },
+    });
   }
 
   private versionData(

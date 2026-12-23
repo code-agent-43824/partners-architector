@@ -26,3 +26,13 @@ export function sanitizeClauseHtml(html: string): string {
     nonTextTags: ['script', 'style', 'textarea', 'option'],
   });
 }
+
+/** Whether sanitized formulation HTML holds any visible text (`<p></p>` does not). */
+export function hasClauseContent(html: string | null | undefined): boolean {
+  return (
+    (html ?? '')
+      .replace(/<[^>]*>/g, '')
+      .replace(/&nbsp;/g, ' ')
+      .trim() !== ''
+  );
+}

@@ -33,7 +33,7 @@ function makePrisma() {
     session: { findUnique: vi.fn() },
     partner: { findUnique: vi.fn() },
     clause: { findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
-    clauseSignoff: { upsert: vi.fn() },
+    clauseSignoff: { upsert: vi.fn(), updateMany: vi.fn() },
     clauseVersion: { create: vi.fn(), findMany: vi.fn(), findUnique: vi.fn() },
     $transaction: vi.fn(),
   };
@@ -293,6 +293,83 @@ describe('ScenarioService', () => {
     prisma.clause.update.mockResolvedValue({});
     await service.updateClause(architect, PID, SID, CID, { rationale: 'more' });
     expect(prisma.clauseVersion.create).not.toHaveBeenCalled();
+  });
+
+  describe('sign-offs follow the content they confirm', () => {
+    const SHARES = {
+      shares: { mode: 'manual' as const, allocations: [{ partnerId: PARTNER, percent: 60 }] },
+    };
+    const CLEARED = {
+      where: { clauseId: CID, agreed: true },
+      data: { agreed: false, signedAt: null },
+    };
+
+    beforeEach(() => {
+      grantAccess();
+      prisma.clause.findUnique.mockResolvedValue({
+        id: CID,
+        sessionId: SID,
+        text: '<p>wording</p>',
+        // jsonb does not keep key order; the comparison must not depend on it.
+        structuredData: {
+          shares: { allocations: [{ percent: 60, partnerId: PARTNER }], mode: 'manual' },
+        },
+        status: ClauseStatus.agreed,
+      });
+      prisma.clause.update.mockResolvedValue({});
+    });
+
+    it('voids them when the formulation or the shares change', async () => {
+      await service.updateClause(architect, PID, SID, CID, { text: '<p>other</p>' });
+      expect(prisma.clauseSignoff.updateMany).toHaveBeenLastCalledWith(CLEARED);
+
+      prisma.clauseSignoff.updateMany.mockClear();
+      await service.updateClause(architect, PID, SID, CID, {
+        structuredData: {
+          shares: { mode: 'manual', allocations: [{ partnerId: PARTNER, percent: 61 }] },
+        },
+      });
+      expect(prisma.clauseSignoff.updateMany).toHaveBeenLastCalledWith(CLEARED);
+      expect(prisma.clauseVersion.create).not.toHaveBeenCalled();
+    });
+
+    it('keeps them when nothing they cover changes', async () => {
+      await service.updateClause(architect, PID, SID, CID, {
+        text: '<p>wording</p>',
+        structuredData: SHARES,
+        rationale: 'more context',
+      });
+      await service.updateClause(architect, PID, SID, CID, { status: ClauseStatus.parked });
+      expect(prisma.clauseSignoff.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('voids them when a restored version has another text', async () => {
+      prisma.clauseVersion.findUnique.mockResolvedValue({
+        id: VID,
+        clauseId: CID,
+        text: '<p>older</p>',
+        rationale: null,
+        status: ClauseStatus.agreed,
+      });
+      await service.restoreVersion(architect, PID, SID, CID, VID);
+      expect(prisma.clauseSignoff.updateMany).toHaveBeenCalledWith(CLEARED);
+    });
+
+    it('takes a block out of "agreed" once its text is cleared', async () => {
+      await service.updateClause(architect, PID, SID, CID, { text: '' });
+      expect(prisma.clause.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: { text: '', status: ClauseStatus.in_progress } }),
+      );
+    });
+
+    it('does not take markup without text for agreement text', async () => {
+      await expect(
+        service.updateClause(architect, PID, SID, CID, {
+          status: ClauseStatus.agreed,
+          text: '<p>&nbsp;</p>',
+        }),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
   });
 
   it('saveVersion snapshots the current formulation with a note', async () => {

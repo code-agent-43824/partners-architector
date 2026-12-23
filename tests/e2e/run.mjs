@@ -489,6 +489,15 @@ async function runApiAssertions(baseUrl) {
   );
   assert.equal(signoff.payload.agreed, true);
   assert.ok(signoff.payload.signedAt);
+  // A confirmation covers one wording: it survives a rationale edit, not a text edit.
+  const clause1Path = `/partnerships/${partnershipId}/sessions/${sessionId}/clauses/${clause1.id}`;
+  const sameText = await userA.patch(clause1Path, { rationale: 'Уточнённое обоснование.' });
+  assert.equal(sameText.payload.signoffs[0].agreed, true);
+  const reworded = await userA.patch(clause1Path, { text: '<p>Другая формулировка.</p>' });
+  assert.equal(reworded.payload.signoffs[0].agreed, false);
+  assert.equal(reworded.payload.signoffs[0].signedAt, null);
+  assert.equal(reworded.payload.status, 'agreed');
+  await userA.patch(clause1Path, { text: updatedClause.payload.text });
 
   const savedVersion = await userA.post(
     `/partnerships/${partnershipId}/sessions/${sessionId}/clauses/${clause1.id}/versions`,
