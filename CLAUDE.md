@@ -85,7 +85,8 @@ git SHA it was built from: images are tagged `localhost/psa-api:<sha>` and `loca
   account's password and role. Never point it at a real account; on production the demo case
   belongs to the administrator and must not be reset with this CLI.
 - The partner cabinet is authorised only by the secret token in its URL (ADR 0004). The exception
-  filter masks it in logs (`redactPath`); any new logging of request paths must do the same.
+  filter masks it in logs (`redactPath`), and so does the access log format in `apps/web/nginx.conf`;
+  any new logging of request paths must do the same.
 - The principles in the protocol come from a code constant (`apps/api/src/seed/principles.ts`), not
   from the database.
 
