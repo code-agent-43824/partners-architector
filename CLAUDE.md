@@ -34,7 +34,8 @@ Node 22, pnpm 10 (`packageManager` in `package.json`). From the repository root:
 - Database integration tests run only with `TEST_DATABASE_URL` set; without it they are skipped.
 
 Done check: `pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build`. CI
-(`.github/workflows/ci.yml`) runs only lint, typecheck, and tests, so run format and build yourself.
+(`.github/workflows/ci.yml`) runs the same, plus the integration tests against a throwaway database and,
+in a parallel job, `pnpm test:e2e`; production is deployed only if both jobs pass.
 
 Full stack locally: `cp deploy/.env.example deploy/.env` (set `POSTGRES_PASSWORD`,
 `AUTH_JWT_SECRET`), then `docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build`

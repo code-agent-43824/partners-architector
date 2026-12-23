@@ -1,8 +1,7 @@
 # Application/runtime stack for psa (self-hosted, single host).
 #
-# This is product/runtime configuration, NOT a deployment pipeline.
-# Production deploys remain manual and are performed only by Watson — see
-# AGENTS.md. Never commit a real deploy/.env (it is git-ignored).
+# This is product/runtime configuration, NOT the deployment pipeline: that is
+# .github/workflows/ci.yml. Never commit a real deploy/.env (it is git-ignored).
 #
 # Services: `db` (PostgreSQL 16 + pgvector), `api` (NestJS), `web` (SPA via
 # nginx, which proxies /api to the api). A TLS reverse proxy (Caddy/nginx) is
