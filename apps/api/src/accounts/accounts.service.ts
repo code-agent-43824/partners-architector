@@ -46,7 +46,10 @@ export class AccountsService {
     }
     return this.prisma.account.update({
       where: { id },
-      data: { passwordHash: await this.passwords.hash(password) },
+      data: {
+        passwordHash: await this.passwords.hash(password),
+        sessionVersion: { increment: 1 }, // ends the user's sessions
+      },
       select: ACCOUNT_SUMMARY,
     });
   }

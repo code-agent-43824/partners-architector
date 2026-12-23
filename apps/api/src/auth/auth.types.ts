@@ -14,4 +14,10 @@ export interface AuthUser {
 export interface JwtPayload {
   sub: string;
   role: Role;
+  /** The account's `sessionVersion` at login; absent in older tokens (= 0). */
+  ver?: number;
+  /** Identifies this session, so that logout can end it; absent in older tokens. */
+  jti?: string;
+  /** Expiry, in seconds since the epoch. */
+  exp?: number;
 }

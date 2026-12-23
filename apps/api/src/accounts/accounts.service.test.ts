@@ -75,7 +75,7 @@ describe('AccountsService', () => {
     expect(passwords.hash).toHaveBeenCalledWith('temporary-password');
     expect(prisma.account.update).toHaveBeenCalledWith({
       where: { id: 'acc-1' },
-      data: { passwordHash: 'new-hash' },
+      data: { passwordHash: 'new-hash', sessionVersion: { increment: 1 } },
       select: expect.objectContaining({ email: true }),
     });
     expect(firstCallArg(prisma.account.update).select).not.toHaveProperty('passwordHash');

@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import {
   ConflictException,
   ForbiddenException,
@@ -9,7 +11,7 @@ import { JwtService } from '@nestjs/jwt';
 import { type Account, AccountStatus, Role } from '@prisma/client';
 
 import { PrismaService } from '../prisma/prisma.service';
-import type { AuthUser } from './auth.types';
+import type { AuthUser, JwtPayload } from './auth.types';
 import type { ChangePasswordDto, RegisterDto, UpdatePreferencesDto } from './dto';
 import { PasswordService } from './password.service';
 
@@ -74,11 +76,34 @@ export class AuthService {
   }
 
   /** Signs the session JWT for an authenticated user. */
-  issueToken(user: AuthUser): string {
-    return this.jwt.sign({ sub: user.id, role: user.role });
+  async issueToken(user: AuthUser): Promise<string> {
+    const { sessionVersion } = await this.prisma.account.findUniqueOrThrow({
+      where: { id: user.id },
+      select: { sessionVersion: true },
+    });
+    return this.jwt.sign(
+      { sub: user.id, role: user.role, ver: sessionVersion },
+      { jwtid: randomUUID() },
+    );
   }
 
-  /** Changes the current user's password after verifying the old password. */
+  /** Ends one session: its token stops working although it has not expired. */
+  async endSession(token: string): Promise<void> {
+    const { jti, exp } = this.jwt.decode<JwtPayload>(token);
+    // An expired token is refused anyway, so its record is no longer needed.
+    await this.prisma.revokedSession.deleteMany({ where: { expiresAt: { lt: new Date() } } });
+    if (jti && exp) {
+      await this.prisma.revokedSession.createMany({
+        data: { id: jti, expiresAt: new Date(exp * 1000) },
+        skipDuplicates: true,
+      });
+    }
+  }
+
+  /**
+   * Changes the current user's password after verifying the old password. This
+   * ends all of the user's sessions; the caller issues a new one for this device.
+   */
   async changePassword(user: AuthUser, dto: ChangePasswordDto): Promise<void> {
     const account = await this.prisma.account.findUnique({ where: { id: user.id } });
     if (!account) {
@@ -90,7 +115,10 @@ export class AuthService {
     }
     await this.prisma.account.update({
       where: { id: user.id },
-      data: { passwordHash: await this.passwords.hash(dto.newPassword) },
+      data: {
+        passwordHash: await this.passwords.hash(dto.newPassword),
+        sessionVersion: { increment: 1 },
+      },
     });
   }
 

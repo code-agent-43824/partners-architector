@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 
-import { Body, Controller, Get, HttpCode, Patch, Post, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Patch, Post, Req, Res } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
 
@@ -25,6 +25,10 @@ import { Public } from './public.decorator';
 interface CookieResponse {
   cookie(name: string, value: string, options: Record<string, unknown>): void;
   clearCookie(name: string, options?: Record<string, unknown>): void;
+}
+
+interface CookieRequest {
+  cookies: Record<string, string | undefined>;
 }
 
 const AUTH_THROTTLE = { default: { limit: 5, ttl: 60_000 } };
@@ -53,14 +57,19 @@ export class AuthController {
     @Res({ passthrough: true }) res: CookieResponse,
   ): Promise<AuthUser> {
     const user = await this.auth.validateCredentials(dto.email, dto.password);
-    res.cookie(SESSION_COOKIE, this.auth.issueToken(user), this.sessionCookieOptions());
+    res.cookie(SESSION_COOKIE, await this.auth.issueToken(user), this.sessionCookieOptions());
     res.cookie(CSRF_COOKIE, randomBytes(32).toString('hex'), this.csrfCookieOptions());
     return user;
   }
 
   @Post('logout')
   @HttpCode(204)
-  logout(@Res({ passthrough: true }) res: CookieResponse): void {
+  async logout(
+    @Req() req: CookieRequest,
+    @Res({ passthrough: true }) res: CookieResponse,
+  ): Promise<void> {
+    // The guard has already verified this cookie.
+    await this.auth.endSession(req.cookies[SESSION_COOKIE] as string);
     res.clearCookie(SESSION_COOKIE, { path: '/' });
     res.clearCookie(CSRF_COOKIE, { path: '/' });
   }
@@ -85,8 +94,10 @@ export class AuthController {
   async changePassword(
     @CurrentUser() user: AuthUser,
     @Body(new ZodBody(changePasswordSchema)) dto: ChangePasswordDto,
+    @Res({ passthrough: true }) res: CookieResponse,
   ): Promise<void> {
     await this.auth.changePassword(user, dto);
+    res.cookie(SESSION_COOKIE, await this.auth.issueToken(user), this.sessionCookieOptions());
   }
 
   private get secure(): boolean {

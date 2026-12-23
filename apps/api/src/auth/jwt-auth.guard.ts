@@ -20,8 +20,9 @@ interface AuthRequest {
 
 /**
  * Authenticates requests from the session JWT cookie and loads the account on
- * every request, so blocked/deleted accounts lose access immediately. Routes
- * (or controllers) marked @Public are skipped.
+ * every request, so blocked/deleted accounts lose access immediately, and so do
+ * sessions ended by logout or a password change. Routes (or controllers) marked
+ * @Public are skipped.
  */
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
@@ -53,9 +54,15 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException('Invalid session');
     }
 
-    const account = await this.prisma.account.findUnique({ where: { id: payload.sub } });
+    const [account, revoked] = await Promise.all([
+      this.prisma.account.findUnique({ where: { id: payload.sub } }),
+      payload.jti ? this.prisma.revokedSession.findUnique({ where: { id: payload.jti } }) : null,
+    ]);
     if (!account || account.status !== AccountStatus.active) {
       throw new UnauthorizedException('Account unavailable');
+    }
+    if (revoked || (payload.ver ?? 0) !== account.sessionVersion) {
+      throw new UnauthorizedException('Session has ended');
     }
 
     request.user = {

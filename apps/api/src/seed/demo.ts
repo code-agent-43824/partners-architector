@@ -448,7 +448,12 @@ export async function seedDemo(
   // and re-enables the guided onboarding so every demo starts guided (D7).
   const account = await prisma.account.upsert({
     where: { email },
-    update: { passwordHash: options.passwordHash, role: Role.architect, guidedMode: true },
+    update: {
+      passwordHash: options.passwordHash,
+      sessionVersion: { increment: 1 },
+      role: Role.architect,
+      guidedMode: true,
+    },
     create: {
       email,
       passwordHash: options.passwordHash,

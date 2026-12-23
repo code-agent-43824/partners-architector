@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PrismaService } from '../prisma/prisma.service';
 import { AuthService } from './auth.service';
+import type { AuthUser } from './auth.types';
 import type { PasswordService } from './password.service';
 
 function makePrisma() {
@@ -12,7 +13,9 @@ function makePrisma() {
       findUnique: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
+      findUniqueOrThrow: vi.fn(),
     },
+    revokedSession: { createMany: vi.fn(), deleteMany: vi.fn() },
   };
 }
 
@@ -25,7 +28,7 @@ function makeConfig(registrationCode?: string) {
 describe('AuthService', () => {
   let prisma: ReturnType<typeof makePrisma>;
   let passwords: { hash: ReturnType<typeof vi.fn>; verify: ReturnType<typeof vi.fn> };
-  let jwt: { sign: ReturnType<typeof vi.fn> };
+  let jwt: { sign: ReturnType<typeof vi.fn>; decode: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
     prisma = makePrisma();
@@ -33,7 +36,7 @@ describe('AuthService', () => {
       hash: vi.fn().mockResolvedValue('hashed-password'),
       verify: vi.fn(),
     };
-    jwt = { sign: vi.fn() };
+    jwt = { sign: vi.fn(), decode: vi.fn() };
   });
 
   function service(registrationCode?: string) {
@@ -162,7 +165,7 @@ describe('AuthService', () => {
     expect(passwords.verify).toHaveBeenCalledWith('old-hash', 'old-password');
     expect(prisma.account.update).toHaveBeenCalledWith({
       where: { id: 'acc-1' },
-      data: { passwordHash: 'new-hash' },
+      data: { passwordHash: 'new-hash', sessionVersion: { increment: 1 } },
     });
   });
 
@@ -188,6 +191,27 @@ describe('AuthService', () => {
 
     expect(passwords.hash).not.toHaveBeenCalled();
     expect(prisma.account.update).not.toHaveBeenCalled();
+  });
+
+  it('signs the session version and a session id into the token', async () => {
+    prisma.account.findUniqueOrThrow.mockResolvedValue({ sessionVersion: 3 });
+    jwt.sign.mockReturnValue('token');
+    const user = { id: 'acc-1', role: Role.architect } as AuthUser;
+
+    await expect(service().issueToken(user)).resolves.toBe('token');
+    expect(jwt.sign).toHaveBeenCalledWith(
+      { sub: 'acc-1', role: Role.architect, ver: 3 },
+      { jwtid: expect.any(String) },
+    );
+  });
+
+  it('records an ended session until its token expires', async () => {
+    jwt.decode.mockReturnValue({ sub: 'acc-1', jti: 'session-1', exp: 1_800_000_000 });
+    await service().endSession('token');
+    expect(prisma.revokedSession.createMany).toHaveBeenCalledWith({
+      data: { id: 'session-1', expiresAt: new Date(1_800_000_000_000) },
+      skipDuplicates: true,
+    });
   });
 
   it('updatePreferences persists the guided-mode flag and returns the fresh user', async () => {
