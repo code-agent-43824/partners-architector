@@ -475,6 +475,7 @@ export async function seedDemo(
       name: DEMO_PARTNERSHIP_NAME,
       typeTags: [PartnershipTag.new],
       notes: 'Демонстрационный кейс. Пересоздаётся командой db:seed:demo.',
+      questionSetVersion: QUESTION_SET_VERSION,
     },
   });
 

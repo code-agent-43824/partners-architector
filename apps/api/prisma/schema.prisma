@@ -235,6 +235,10 @@ model Partnership {
   createdAt      DateTime          @default(now()) @map("created_at")
   updatedAt      DateTime          @updatedAt @map("updated_at")
 
+  /// Question set of the case's questionnaire, fixed when the case is created.
+  /// The default is for rows that code older than this column inserts.
+  questionSetVersion String @default("mvp-draft-2") @map("question_set_version")
+
   owner                Account               @relation("PartnershipOwner", fields: [ownerAccountId], references: [id], onDelete: Cascade)
   partners             Partner[]
   sessions             Session[]

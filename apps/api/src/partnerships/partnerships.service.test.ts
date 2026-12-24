@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import type { AuthUser } from '../auth/auth.types';
 import type { PrismaService } from '../prisma/prisma.service';
+import { QUESTION_SET_VERSION } from '../seed/questions';
 import { PartnershipsService } from './partnerships.service';
 
 const architect: AuthUser = {
@@ -48,11 +49,17 @@ describe('PartnershipsService', () => {
     service = new PartnershipsService(prisma as unknown as PrismaService);
   });
 
-  it('create sets the owner to the current user', async () => {
+  it('create sets the owner to the current user and pins the question set', async () => {
     prisma.partnership.create.mockResolvedValue({ id: 'p1' });
     await service.create(architect, { name: 'Acme', typeTags: ['new'] });
     expect(prisma.partnership.create).toHaveBeenCalledWith({
-      data: { ownerAccountId: 'arch-1', name: 'Acme', typeTags: ['new'], notes: null },
+      data: {
+        ownerAccountId: 'arch-1',
+        name: 'Acme',
+        typeTags: ['new'],
+        notes: null,
+        questionSetVersion: QUESTION_SET_VERSION,
+      },
     });
   });
 

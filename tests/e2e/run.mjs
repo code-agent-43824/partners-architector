@@ -401,6 +401,74 @@ async function checkCompletedProtocol(client, databaseUrl) {
   await client.delete(path);
 }
 
+/**
+ * A new version of the question texts leaves the questionnaires in progress
+ * alone. Must run last: it turns the seeded set into an older version and seeds
+ * the current one again, which is what an upgrade looks like to the API.
+ */
+async function checkQuestionnaireVersion(client, baseUrl, databaseUrl) {
+  const anonymous = apiClient(baseUrl);
+  const cabinetOf = async (path, partnerId) => {
+    const { payload } = await client.get(`${path}/questionnaire`);
+    const link = payload.partners.find((partner) => partner.partnerId === partnerId).link;
+    return `/public/questionnaire/${link.replace('/q/', '')}`;
+  };
+  const idsOf = (cabinet) => cabinet.payload.questions.map((question) => question.id);
+
+  const { path, partners } = await createCase(client, 'Старые вопросы', ['Анна', 'Борис']);
+  const cabinetPaths = [];
+  for (const [index, partner] of partners.entries()) {
+    const cabinetPath = await cabinetOf(path, partner.id);
+    cabinetPaths.push(cabinetPath);
+    const { payload } = await anonymous.get(cabinetPath);
+    await anonymous.patch(`${cabinetPath}/answers/${payload.questions[0].id}`, {
+      importance: index === 0 ? 'high' : 'low',
+      text: `Ответ ${index}`,
+    });
+  }
+  const cabinetBefore = await anonymous.get(cabinetPaths[0]);
+  const divergencesBefore = await client.get(`${path}/questionnaire/divergences`);
+  assert.equal(divergencesBefore.payload.totals.strong, 1);
+
+  await withDatabase(databaseUrl, async (prisma) => {
+    await prisma.question.updateMany({ data: { questionSetVersion: 'e2e-previous' } });
+    await prisma.partnership.updateMany({ data: { questionSetVersion: 'e2e-previous' } });
+  });
+  await run('pnpm', ['--filter', '@psa/api', 'db:seed'], { env: { DATABASE_URL: databaseUrl } });
+
+  assert.deepEqual((await anonymous.get(cabinetPaths[0])).payload, cabinetBefore.payload);
+  assert.deepEqual(
+    (await client.get(`${path}/questionnaire/divergences`)).payload,
+    divergencesBefore.payload,
+  );
+  const oldIds = idsOf(cabinetBefore);
+  await anonymous.patch(`${cabinetPaths[0]}/answers/${oldIds[1]}`, { importance: 'high' });
+
+  await client.post(`${path}/questionnaire/${partners[0].id}/rotate`);
+  const rotated = await anonymous.get(await cabinetOf(path, partners[0].id));
+  assert.deepEqual(idsOf(rotated), oldIds, 'a new link keeps the version');
+  assert.equal(rotated.payload.marked, 2);
+
+  const late = await client.post(`${path}/partners`, { fullName: 'Вера' }, 201);
+  const lateCabinet = await anonymous.get(await cabinetOf(path, late.payload.id));
+  assert.deepEqual(idsOf(lateCabinet), oldIds, 'one case, one question set');
+
+  const fresh = await createCase(client, 'Новые вопросы', ['Глеб']);
+  const freshCabinet = await anonymous.get(await cabinetOf(fresh.path, fresh.partners[0].id));
+  assert.equal(freshCabinet.payload.questions.length, 30);
+  assert.ok(!idsOf(freshCabinet).some((id) => oldIds.includes(id)));
+
+  // Sessions still take the current set, whatever the questionnaire uses.
+  const session = await client.post(`${path}/sessions`, { kind: 'initial' }, 201);
+  const clauses = await client.get(`${path}/sessions/${session.payload.id}/clauses`);
+  assert.deepEqual(
+    clauses.payload.map((clause) => clause.questionId),
+    idsOf(freshCabinet),
+  );
+  await client.delete(path);
+  await client.delete(fresh.path);
+}
+
 async function runApiAssertions(baseUrl, databaseUrl) {
   const unauth = apiClient(baseUrl);
   await unauth.get('/health');
@@ -888,6 +956,7 @@ async function runApiAssertions(baseUrl, databaseUrl) {
   await userA.get(`/partnerships/${partnershipId}`, 404);
 
   await checkCompletedProtocol(userA, databaseUrl);
+  await checkQuestionnaireVersion(userA, baseUrl, databaseUrl);
 }
 
 async function main() {

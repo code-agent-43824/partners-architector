@@ -16,6 +16,8 @@ const architect: AuthUser = {
 const OTHER_OWNER = 'arch-2';
 const PID = 'p-1';
 const TOKEN = 'secret-token';
+/** Deliberately not the current QUESTION_SET_VERSION. */
+const PINNED = 'older-set';
 
 const QUESTIONS = [
   {
@@ -71,7 +73,7 @@ function invite(overrides: Record<string, unknown> = {}) {
     openedAt: null,
     submittedAt: null,
     partner: { fullName: 'Иван Петров' },
-    partnership: { name: 'Кофейня', status: 'active' },
+    partnership: { name: 'Кофейня', status: 'active', questionSetVersion: PINNED },
     ...overrides,
   };
 }
@@ -86,8 +88,22 @@ describe('QuestionnaireService', () => {
   });
 
   function ownedBy(ownerAccountId: string) {
-    prisma.partnership.findUnique.mockResolvedValue({ ownerAccountId });
+    prisma.partnership.findUnique.mockResolvedValue({ ownerAccountId, questionSetVersion: PINNED });
   }
+
+  it('reads the question set the case was created with, not the current one', async () => {
+    const pinned = expect.objectContaining({ where: { questionSetVersion: PINNED } });
+    ownedBy(architect.id);
+    prisma.partner.findMany.mockResolvedValue([]);
+    prisma.questionnaireInvite.findUnique.mockResolvedValue(invite());
+
+    await service.cabinet(TOKEN);
+    await service.divergences(architect, PID);
+    await service.summary(architect, PID);
+
+    expect(prisma.question.findMany.mock.calls).toEqual([[pinned], [pinned]]);
+    expect(prisma.question.count).toHaveBeenCalledWith(pinned);
+  });
 
   describe('architect side', () => {
     it('enforces ownership and a live partnership', async () => {

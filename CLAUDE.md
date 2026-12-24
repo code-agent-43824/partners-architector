@@ -79,6 +79,7 @@ git SHA it was built from: images are tagged `localhost/psa-api:<sha>` and `loca
   before switching containers.
 - `QUESTION_SET_VERSION` (`apps/api/src/seed/questions.ts`) must be bumped whenever the 30 question
   texts change: existing sessions keep the texts they were created with, new sessions take the new set,
+  a questionnaire stays on the set its case was created with (`partnership.question_set_version`),
   and the base seed has to be rerun on the server.
 - `apps/api/Dockerfile` installs Chromium with a pinned `playwright-core@<version>`; it must equal the
   `playwright-core` version in `apps/api/package.json`.

@@ -11,7 +11,6 @@ import type { AuthUser } from '../auth/auth.types';
 import { archivedError } from '../common/open-case.guard';
 import { assertCanAccessOwned } from '../common/ownership';
 import { PrismaService } from '../prisma/prisma.service';
-import { QUESTION_SET_VERSION } from '../seed/questions';
 import { buildDivergenceSummary, type DivergenceSummary } from './divergence';
 import { createInviteToken, type SaveAnswerDto } from './dto';
 import type {
@@ -32,6 +31,9 @@ export function cabinetLink(token: string): string {
  *   case — answers are private from the other partners (FR-11.3);
  * - the partner reaches their own questionnaire by secret token only, with no
  *   account (ADR 0004); nothing here exposes another partner's answers.
+ *
+ * The questions are those of the version the case was created with: answers
+ * belong to the questions of one version, and partners are compared on one set.
  */
 @Injectable()
 export class QuestionnaireService {
@@ -50,7 +52,7 @@ export class QuestionnaireService {
 
   /** Readiness of every partner — the panel shown before working on questions. */
   async summary(user: AuthUser, partnershipId: string): Promise<QuestionnaireSummary> {
-    await this.assertPartnershipAccess(user, partnershipId);
+    const { questionSetVersion } = await this.assertPartnershipAccess(user, partnershipId);
     const partners = await this.prisma.partner.findMany({
       where: { partnershipId },
       orderBy: { orderIndex: 'asc' },
@@ -67,7 +69,7 @@ export class QuestionnaireService {
       where: { partnershipId },
       include: { answers: { select: { importance: true, text: true } } },
     });
-    const total = await this.questionCount();
+    const total = await this.prisma.question.count({ where: { questionSetVersion } });
     const byPartner = new Map(invites.map((invite) => [invite.partnerId, invite]));
 
     const rows: PartnerQuestionnaireStatus[] = [];
@@ -159,7 +161,7 @@ export class QuestionnaireService {
    * the screen works without an open session and can later feed the protocol.
    */
   async divergences(user: AuthUser, partnershipId: string): Promise<DivergenceSummary> {
-    await this.assertPartnershipAccess(user, partnershipId);
+    const { questionSetVersion } = await this.assertPartnershipAccess(user, partnershipId);
     const [partners, questions, answers] = await Promise.all([
       this.prisma.partner.findMany({
         where: { partnershipId },
@@ -167,7 +169,7 @@ export class QuestionnaireService {
         select: { id: true, fullName: true },
       }),
       this.prisma.question.findMany({
-        where: { questionSetVersion: QUESTION_SET_VERSION },
+        where: { questionSetVersion },
         orderBy: { orderIndex: 'asc' },
         select: { id: true, number: true, title: true, category: true, isSensitive: true },
       }),
@@ -281,7 +283,7 @@ export class QuestionnaireService {
       where: { token },
       include: {
         partner: { select: { fullName: true } },
-        partnership: { select: { name: true, status: true } },
+        partnership: { select: { name: true, status: true, questionSetVersion: true } },
       },
     });
     if (!invite) {
@@ -300,8 +302,11 @@ export class QuestionnaireService {
     return invite;
   }
 
-  /** The invite's own question set, or the current methodology set. */
-  private async questionsFor(invite: { questionIds: string[] }): Promise<Question[]> {
+  /** The invite's own question set, or the methodology set of the case. */
+  private async questionsFor(invite: {
+    questionIds: string[];
+    partnership: { questionSetVersion: string };
+  }): Promise<Question[]> {
     if (invite.questionIds.length > 0) {
       const questions = await this.prisma.question.findMany({
         where: { id: { in: invite.questionIds } },
@@ -310,13 +315,9 @@ export class QuestionnaireService {
       return questions;
     }
     return this.prisma.question.findMany({
-      where: { questionSetVersion: QUESTION_SET_VERSION },
+      where: { questionSetVersion: invite.partnership.questionSetVersion },
       orderBy: { orderIndex: 'asc' },
     });
-  }
-
-  private questionCount(): Promise<number> {
-    return this.prisma.question.count({ where: { questionSetVersion: QUESTION_SET_VERSION } });
   }
 
   private async backfillInvites(partnershipId: string, partnerIds: string[]): Promise<void> {
@@ -340,15 +341,19 @@ export class QuestionnaireService {
     await this.prisma.questionnaireInvite.createMany({ data, skipDuplicates: true });
   }
 
-  private async assertPartnershipAccess(user: AuthUser, partnershipId: string): Promise<void> {
+  private async assertPartnershipAccess(
+    user: AuthUser,
+    partnershipId: string,
+  ): Promise<{ questionSetVersion: string }> {
     const partnership = await this.prisma.partnership.findUnique({
       where: { id: partnershipId },
-      select: { ownerAccountId: true },
+      select: { ownerAccountId: true, questionSetVersion: true },
     });
     if (!partnership) {
       throw new NotFoundException('Partnership not found');
     }
     assertCanAccessOwned(user, partnership.ownerAccountId);
+    return partnership;
   }
 }
 

@@ -5,6 +5,7 @@ import type { AuthUser } from '../auth/auth.types';
 import { archivedError } from '../common/open-case.guard';
 import { assertCanAccessOwned } from '../common/ownership';
 import { PrismaService } from '../prisma/prisma.service';
+import { QUESTION_SET_VERSION } from '../seed/questions';
 import type { CreatePartnershipDto, ListPartnershipsQueryDto, UpdatePartnershipDto } from './dto';
 
 @Injectable()
@@ -18,6 +19,7 @@ export class PartnershipsService {
         name: dto.name,
         typeTags: dto.typeTags ?? [],
         notes: dto.notes ?? null,
+        questionSetVersion: QUESTION_SET_VERSION,
       },
     });
   }
