@@ -90,6 +90,8 @@ export function ScenarioPage() {
   const completed =
     useSessions(partnershipId).data?.find((s) => s.id === sessionId)?.status === 'completed';
   const reopen = useReopenSession(partnershipId);
+  // The partners look at this screen too: what is personal shows only on request.
+  const [showPrivate, setShowPrivate] = useState(false);
   // The partners may have changed since: a completed session shows its protocol's.
   const protocol = useAgreement(partnershipId, sessionId, completed);
   // The focused block is in the address, so that a reload returns to it.
@@ -225,7 +227,7 @@ export function ScenarioPage() {
         <p className="compat-banner">
           <span className="zone-chip zone-yellow" aria-hidden="true" />
           {t('compat.adaptedBanner')} — {t('compat.adaptedCount')}: {attention.size}
-          {pesp?.score !== undefined ? (
+          {showPrivate && pesp?.score !== undefined ? (
             <span className="compat-banner-score">
               {t('poll.pespScore')}: <strong>{Math.round(pesp.score)}</strong>
               {pesp.level ? ` · ${t('poll.pespLevel')} ${pesp.level}` : ''}
@@ -243,6 +245,16 @@ export function ScenarioPage() {
         <Link className="link" to={`/partnerships/${partnershipId}/compatibility`}>
           {t('diverge.openLink')}
         </Link>
+        {pesp?.score !== undefined || reactions.size > 0 ? (
+          <button
+            type="button"
+            className="link"
+            aria-pressed={showPrivate}
+            onClick={() => setShowPrivate((value) => !value)}
+          >
+            {showPrivate ? t('private.hide') : t('private.show')}
+          </button>
+        ) : null}
       </p>
 
       {selected ? (
@@ -281,7 +293,7 @@ export function ScenarioPage() {
                     })()}
                     {(() => {
                       const flagged = highImportanceCount(reactions.get(clause.question.number));
-                      return flagged > 0 ? (
+                      return showPrivate && flagged > 0 ? (
                         <span className="toc-poll" title={t('poll.tocImportant')}>
                           ★{flagged}
                         </span>
@@ -551,47 +563,52 @@ function ClauseCard({
         <span className={`badge badge-${clause.status}`}>{t(statusLabelKey[clause.status])}</span>
       </div>
 
-      {attention && attention.length > 0 ? (
-        <div className="compat-callout">
-          <p className="compat-callout-title">{t('compat.calloutTitle')}</p>
-          <ul>
-            {attention.map((zone) => (
-              <li key={zone.code}>
-                <span className={`zone-chip zone-${zone.zone}`} aria-hidden="true" />
-                <span>{zone.name}</span>
-                {zone.values ? (
-                  <span className="muted"> — {zone.values.map(Math.round).join(' | ')}</span>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-          <p className="muted compat-callout-hint">{t('compat.calloutHint')}</p>
-        </div>
-      ) : null}
+      {attention?.length || reactions?.length ? (
+        <details className="fold">
+          <summary>{t('private.block')}</summary>
+          {attention && attention.length > 0 ? (
+            <div className="compat-callout">
+              <p className="compat-callout-title">{t('compat.calloutTitle')}</p>
+              <ul>
+                {attention.map((zone) => (
+                  <li key={zone.code}>
+                    <span className={`zone-chip zone-${zone.zone}`} aria-hidden="true" />
+                    <span>{zone.name}</span>
+                    {zone.values ? (
+                      <span className="muted"> — {zone.values.map(Math.round).join(' | ')}</span>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+              <p className="muted compat-callout-hint">{t('compat.calloutHint')}</p>
+            </div>
+          ) : null}
 
-      {reactions && reactions.length > 0 ? (
-        <div className="poll-callout">
-          <p className="poll-callout-title">{t('poll.blockTitle')}</p>
-          <ul>
-            {reactions.map((reaction) => (
-              <li key={reaction.partnerId}>
-                <span
-                  className={`imp-chip imp-${reaction.importance ?? 'none'}`}
-                  aria-hidden="true"
-                />
-                <span className="poll-partner">{reaction.partnerName}</span>
-                {reaction.importance ? (
-                  <span className="muted"> — {t(importanceLabelKey[reaction.importance])}</span>
-                ) : null}
-                {reaction.text ? (
-                  <p className="poll-answer">{reaction.text}</p>
-                ) : (
-                  <p className="poll-answer muted">{t('poll.noAnswer')}</p>
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
+          {reactions && reactions.length > 0 ? (
+            <div className="poll-callout">
+              <p className="poll-callout-title">{t('poll.blockTitle')}</p>
+              <ul>
+                {reactions.map((reaction) => (
+                  <li key={reaction.partnerId}>
+                    <span
+                      className={`imp-chip imp-${reaction.importance ?? 'none'}`}
+                      aria-hidden="true"
+                    />
+                    <span className="poll-partner">{reaction.partnerName}</span>
+                    {reaction.importance ? (
+                      <span className="muted"> — {t(importanceLabelKey[reaction.importance])}</span>
+                    ) : null}
+                    {reaction.text ? (
+                      <p className="poll-answer">{reaction.text}</p>
+                    ) : (
+                      <p className="poll-answer muted">{t('poll.noAnswer')}</p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </details>
       ) : null}
 
       {clause.question.prompt ? <p className="clause-prompt">{clause.question.prompt}</p> : null}
