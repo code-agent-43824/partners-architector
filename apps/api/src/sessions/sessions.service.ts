@@ -4,8 +4,9 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { type Session, SessionKind, SessionStatus } from '@prisma/client';
+import { Prisma, type Session, SessionKind, SessionStatus } from '@prisma/client';
 
+import { AgreementService } from '../agreement/agreement.service';
 import type { AuthUser } from '../auth/auth.types';
 import { assertCanAccessOwned } from '../common/ownership';
 import { PrismaService } from '../prisma/prisma.service';
@@ -15,16 +16,24 @@ import type { CreateSessionDto } from './dto';
 /** A session needs at least this many partners before it can be started (FR-2.3/2.5). */
 export const MIN_PARTNERS_TO_START = 2;
 
+function notInProgress(): ConflictException {
+  return new ConflictException('Only an in-progress session can be completed');
+}
+
 /**
  * Sessions are scoped through their partnership's owner (SEC-5). The status
  * lifecycle is draft → in_progress → completed; starting a session enforces
  * the deferred "≥2 partners" rule. A completed session is read-only
  * (OpenCaseGuard) until it is reopened. The web warns about what is still open
  * before completing (FR-2.5); the architect decides, nothing is refused here.
+ * Completing stores the protocol, so later changes to the case do not alter it.
  */
 @Injectable()
 export class SessionsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly agreement: AgreementService,
+  ) {}
 
   async list(user: AuthUser, partnershipId: string): Promise<Session[]> {
     await this.assertPartnershipAccess(user, partnershipId);
@@ -97,12 +106,31 @@ export class SessionsService {
     await this.assertPartnershipAccess(user, partnershipId);
     const session = await this.getOwnedSession(partnershipId, sessionId);
     if (session.status !== SessionStatus.in_progress) {
-      throw new ConflictException('Only an in-progress session can be completed');
+      throw notInProgress();
     }
-    return this.prisma.session.update({
-      where: { id: sessionId },
-      data: { status: SessionStatus.completed, completedAt: new Date() },
-    });
+    try {
+      return await this.prisma.$transaction(
+        async (tx) => {
+          const completed = await tx.session.update({
+            where: { id: sessionId, status: SessionStatus.in_progress },
+            data: { status: SessionStatus.completed, completedAt: new Date() },
+          });
+          await this.agreement.saveSnapshot(tx, sessionId);
+          return completed;
+        },
+        // The snapshot takes several queries, which must all see the same data.
+        { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+      );
+    } catch (error) {
+      // Lost to a simultaneous request: no such row any more, or a write conflict.
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        (error.code === 'P2025' || error.code === 'P2034')
+      ) {
+        throw notInProgress();
+      }
+      throw error;
+    }
   }
 
   /** Back to work: the way out of a completion made too early. */

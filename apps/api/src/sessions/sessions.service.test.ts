@@ -1,8 +1,9 @@
 import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { NotFoundException } from '@nestjs/common';
-import { Role, SessionKind, SessionStatus } from '@prisma/client';
+import { Prisma, Role, SessionKind, SessionStatus } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { AgreementService } from '../agreement/agreement.service';
 import type { AuthUser } from '../auth/auth.types';
 import type { PrismaService } from '../prisma/prisma.service';
 import { SessionsService } from './sessions.service';
@@ -48,10 +49,15 @@ function makePrisma() {
 describe('SessionsService', () => {
   let prisma: ReturnType<typeof makePrisma>;
   let service: SessionsService;
+  const agreement = { saveSnapshot: vi.fn() };
 
   beforeEach(() => {
     prisma = makePrisma();
-    service = new SessionsService(prisma as unknown as PrismaService);
+    agreement.saveSnapshot.mockReset();
+    service = new SessionsService(
+      prisma as unknown as PrismaService,
+      agreement as unknown as AgreementService,
+    );
   });
 
   function ownedBy(ownerAccountId: string) {
@@ -198,9 +204,19 @@ describe('SessionsService', () => {
     prisma.session.update.mockResolvedValue({ id: SID, status: SessionStatus.completed });
     await service.complete(architect, PID, SID);
     expect(prisma.session.update).toHaveBeenCalledWith({
-      where: { id: SID },
+      where: { id: SID, status: SessionStatus.in_progress },
       data: { status: SessionStatus.completed, completedAt: expect.any(Date) },
     });
+    expect(agreement.saveSnapshot).toHaveBeenCalledWith(prisma, SID);
+
+    // Two requests at once: the one that lost gets a conflict, not a failure.
+    prisma.session.update.mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError('gone', { code: 'P2025', clientVersion: 'test' }),
+    );
+    await expect(service.complete(architect, PID, SID)).rejects.toBeInstanceOf(ConflictException);
+    // Without its snapshot the session does not complete.
+    agreement.saveSnapshot.mockRejectedValueOnce(new Error('no space'));
+    await expect(service.complete(architect, PID, SID)).rejects.toThrow('no space');
 
     prisma.session.update.mockClear();
     prisma.session.findUnique.mockResolvedValue({

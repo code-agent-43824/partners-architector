@@ -8,5 +8,6 @@ import { PdfRendererService } from './pdf-renderer.service';
 @Module({
   controllers: [AgreementController],
   providers: [AgreementService, AgreementExportService, PdfRendererService],
+  exports: [AgreementService],
 })
 export class AgreementModule {}

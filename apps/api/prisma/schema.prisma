@@ -288,9 +288,23 @@ model Session {
   matrixDecisions  MatrixDecision[]
   findings         ConsistencyFinding[]
   exports          ExportRecord[]
+  protocol         SessionProtocol?
 
   @@index([partnershipId])
   @@map("session")
+}
+
+/// The session protocol as it stood when the session was completed. A table of
+/// its own, so that listing sessions does not carry the documents along.
+model SessionProtocol {
+  sessionId String   @id @map("session_id") @db.Uuid
+  document  Json
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@map("session_protocol")
 }
 
 model Question {

@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { createRequire } from 'node:module';
 import net from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -301,7 +302,106 @@ function apiClient(baseUrl, jar = new CookieJar()) {
   };
 }
 
-async function runApiAssertions(baseUrl) {
+/** Runs `work` with a database client of its own: for states the API cannot create. */
+async function withDatabase(databaseUrl, work) {
+  const { PrismaClient } = createRequire(`${ROOT}/apps/api/package.json`)('@prisma/client');
+  const prisma = new PrismaClient({ datasources: { db: { url: databaseUrl } } });
+  try {
+    return await work(prisma);
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+async function createCase(client, name, partnerNames) {
+  const { payload } = await client.post('/partnerships', { name }, 201);
+  const partners = [];
+  for (const fullName of partnerNames) {
+    const partner = await client.post(`/partnerships/${payload.id}/partners`, { fullName }, 201);
+    partners.push(partner.payload);
+  }
+  return { path: `/partnerships/${payload.id}`, partners };
+}
+
+/** The protocol of a completed session is the one it was completed with. */
+async function checkCompletedProtocol(client, databaseUrl) {
+  const { path, partners } = await createCase(client, 'Снимок протокола', [
+    'Анна',
+    'Борис',
+    'Вера',
+  ]);
+  const session = await client.post(`${path}/sessions`, { kind: 'initial' }, 201);
+  const sessionPath = `${path}/sessions/${session.payload.id}`;
+  await client.post(`${sessionPath}/start`);
+  const clauses = await client.get(`${sessionPath}/clauses`);
+  const clausePath = (number) =>
+    `${sessionPath}/clauses/${clauses.payload.find((c) => c.question.number === number).id}`;
+  await client.patch(clausePath(1), { text: '<p>Договорились.</p>', status: 'agreed' });
+  for (const partner of partners) {
+    await client.put(`${clausePath(1)}/signoffs/${partner.id}`, { agreed: true });
+  }
+  await client.patch(clausePath(5), {
+    structuredData: {
+      shares: {
+        mode: 'manual',
+        allocations: [40, 30, 30].map((percent, i) => ({ partnerId: partners[i].id, percent })),
+      },
+    },
+  });
+  const protocol = async () => (await client.get(`${sessionPath}/agreement`)).payload;
+  const sharesOf = (doc) => doc.sections.find((section) => section.number === 5).shares;
+
+  const inProgress = await protocol();
+  const completion = await client.post(`${sessionPath}/complete`);
+  assert.equal(completion.payload.status, 'completed');
+  assert.ok(!('protocol' in completion.payload), 'the snapshot stays out of the session');
+  const completed = await protocol();
+  assert.deepEqual(completed, {
+    ...inProgress,
+    sessionStatus: 'completed',
+    assembledAt: completed.assembledAt,
+  });
+  assert.equal(completed.summary.fullyConfirmed, 1);
+  assert.equal(sharesOf(completed).total, 100);
+
+  await client.patch(`${path}/partners/${partners[0].id}`, { fullName: 'Анна Новая' });
+  assert.deepEqual(await protocol(), completed, 'renaming a partner');
+  await client.post(`${path}/partners/reorder`, { ids: partners.map((p) => p.id).reverse() });
+  assert.deepEqual(await protocol(), completed, 'reordering the partners');
+  await client.post(`${path}/partners`, { fullName: 'Глеб' }, 201);
+  assert.deepEqual(await protocol(), completed, 'adding a partner');
+  await client.delete(`${path}/partners/${partners[2].id}`);
+  assert.deepEqual(await protocol(), completed, 'removing a partner');
+
+  // Back to work: assembled from what the case holds now, and stored anew.
+  await client.post(`${sessionPath}/reopen`);
+  const reopened = await protocol();
+  assert.deepEqual(
+    reopened.participants.map((participant) => participant.fullName),
+    ['Борис', 'Анна Новая', 'Глеб'],
+  );
+  assert.equal(sharesOf(reopened).total, 70);
+  assert.equal(reopened.summary.fullyConfirmed, 0);
+  const twice = await Promise.all(
+    [1, 2].map(() => client.request('POST', `${sessionPath}/complete`)),
+  );
+  assert.deepEqual(twice.map(({ response }) => response.status).sort(), [200, 409]);
+  await client.patch(`${path}/partners/${partners[0].id}`, { fullName: 'Анна Третья' });
+  const again = await protocol();
+  assert.deepEqual(again.participants, reopened.participants);
+  assert.deepEqual(again.sections, reopened.sections);
+
+  // Completed before snapshots existed: assembled from the current data, as it was.
+  await withDatabase(databaseUrl, (prisma) =>
+    prisma.sessionProtocol.delete({ where: { sessionId: session.payload.id } }),
+  );
+  const withoutSnapshot = await protocol();
+  assert.equal(withoutSnapshot.sessionStatus, 'completed');
+  assert.equal(withoutSnapshot.participants[1].fullName, 'Анна Третья');
+  await client.delete(path);
+}
+
+async function runApiAssertions(baseUrl, databaseUrl) {
   const unauth = apiClient(baseUrl);
   await unauth.get('/health');
   await unauth.get('/health/db');
@@ -786,6 +886,8 @@ async function runApiAssertions(baseUrl) {
   await userA.delete(`/partnerships/${partnershipId}`);
   await userA.delete(`/partnerships/${tooSmallPartnership.payload.id}`);
   await userA.get(`/partnerships/${partnershipId}`, 404);
+
+  await checkCompletedProtocol(userA, databaseUrl);
 }
 
 async function main() {
@@ -854,7 +956,7 @@ async function main() {
       const response = await fetch(`${baseUrl}/health`);
       return response.status === 200;
     }, 'API health');
-    await runApiAssertions(baseUrl);
+    await runApiAssertions(baseUrl, databaseUrl);
     log('all assertions passed');
   } finally {
     if (apiProcess && !apiProcess.killed) {

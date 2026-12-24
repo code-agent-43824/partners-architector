@@ -19,7 +19,8 @@ const SID = 's-1';
 function makePrisma() {
   return {
     partnership: { findUnique: vi.fn() },
-    session: { findUnique: vi.fn() },
+    session: { findUnique: vi.fn(), findUniqueOrThrow: vi.fn() },
+    sessionProtocol: { findUnique: vi.fn().mockResolvedValue(null), upsert: vi.fn() },
     partner: { findMany: vi.fn() },
     clause: { findMany: vi.fn() },
   };
@@ -47,14 +48,17 @@ describe('AgreementService', () => {
     service = new AgreementService(prisma as unknown as PrismaService);
   });
 
-  function grant(ownerAccountId = architect.id) {
-    prisma.partnership.findUnique.mockResolvedValue({ name: 'Кофейня', ownerAccountId });
-    prisma.session.findUnique.mockResolvedValue({
+  function grant(ownerAccountId = architect.id, status: SessionStatus = SessionStatus.in_progress) {
+    const session = {
       partnershipId: PID,
       title: 'Первичная',
       kind: SessionKind.initial,
-      status: SessionStatus.in_progress,
-    });
+      status,
+      partnership: { name: 'Кофейня' },
+    };
+    prisma.partnership.findUnique.mockResolvedValue({ ownerAccountId });
+    prisma.session.findUnique.mockResolvedValue(session);
+    prisma.session.findUniqueOrThrow.mockResolvedValue(session);
   }
 
   it('denies another architect but allows the owner', async () => {
@@ -142,5 +146,34 @@ describe('AgreementService', () => {
     // na block excluded from "applicable"; only block 1 is fully confirmed.
     expect(doc.summary).toEqual({ total: 4, applicable: 3, agreed: 2, fullyConfirmed: 1 });
     expect(doc.sections.find((s) => s.number === 12)?.naReason).toBe('Нет инвесторов');
+  });
+
+  it('serves a completed session from its snapshot, to its owner only', async () => {
+    const document = { partnershipName: 'Как было при завершении' };
+    prisma.sessionProtocol.findUnique.mockResolvedValue({ document });
+
+    grant(architect.id, SessionStatus.completed);
+    await expect(service.assemble(architect, PID, SID)).resolves.toEqual(document);
+    expect(prisma.partner.findMany).not.toHaveBeenCalled();
+
+    grant('someone-else', SessionStatus.completed);
+    await expect(service.assemble(architect, PID, SID)).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('assembles from the current data without a snapshot or after reopening', async () => {
+    prisma.partner.findMany.mockResolvedValue([{ id: 'pa', fullName: 'Иван', role: null }]);
+    prisma.clause.findMany.mockResolvedValue([]);
+
+    grant(architect.id, SessionStatus.completed);
+    await expect(service.assemble(architect, PID, SID)).resolves.toMatchObject({
+      sessionStatus: 'completed',
+      participants: [{ fullName: 'Иван' }],
+    });
+
+    prisma.sessionProtocol.findUnique.mockResolvedValue({ document: { participants: [] } });
+    grant(architect.id, SessionStatus.in_progress);
+    await expect(service.assemble(architect, PID, SID)).resolves.toMatchObject({
+      participants: [{ fullName: 'Иван' }],
+    });
   });
 });

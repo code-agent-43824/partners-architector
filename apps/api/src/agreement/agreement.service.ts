@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { ClauseStatus } from '@prisma/client';
+import { ClauseStatus, type Prisma, SessionStatus } from '@prisma/client';
 
 import type { AuthUser } from '../auth/auth.types';
 import { assertCanAccessOwned } from '../common/ownership';
@@ -63,6 +63,10 @@ function readMeaning(data: unknown): AgreementMeaning | null {
  * Assembles the partnership session protocol from
  * a session's clauses. Server-owned so the same document can later be exported
  * to PDF/DOCX server-side (D4). Scoped through the partnership owner (SEC-5).
+ *
+ * The protocol of a completed session is the snapshot stored on completion, so
+ * later changes to the partners do not rewrite it. Stored snapshots are served
+ * as they are: a new field in AgreementDocument has to be optional for them.
  */
 @Injectable()
 export class AgreementService {
@@ -75,7 +79,7 @@ export class AgreementService {
   ): Promise<AgreementDocument> {
     const partnership = await this.prisma.partnership.findUnique({
       where: { id: partnershipId },
-      select: { name: true, ownerAccountId: true },
+      select: { ownerAccountId: true },
     });
     if (!partnership) {
       throw new NotFoundException('Partnership not found');
@@ -84,18 +88,51 @@ export class AgreementService {
 
     const session = await this.prisma.session.findUnique({
       where: { id: sessionId },
-      select: { partnershipId: true, title: true, kind: true, status: true },
+      select: { partnershipId: true, status: true },
     });
     if (!session || session.partnershipId !== partnershipId) {
       throw new NotFoundException('Session not found');
     }
+    if (session.status === SessionStatus.completed) {
+      const stored = await this.prisma.sessionProtocol.findUnique({ where: { sessionId } });
+      if (stored) {
+        return stored.document as unknown as AgreementDocument;
+      }
+      // Completed before snapshots were kept: assembled from the current data.
+    }
+    return this.build(this.prisma, sessionId);
+  }
 
-    const partners = await this.prisma.partner.findMany({
-      where: { partnershipId },
+  /** Stores the protocol of a session being completed, within that transaction. */
+  async saveSnapshot(tx: Prisma.TransactionClient, sessionId: string): Promise<void> {
+    const document = (await this.build(tx, sessionId)) as unknown as Prisma.InputJsonValue;
+    await tx.sessionProtocol.upsert({
+      where: { sessionId },
+      create: { sessionId, document },
+      update: { document },
+    });
+  }
+
+  private async build(
+    client: Prisma.TransactionClient,
+    sessionId: string,
+  ): Promise<AgreementDocument> {
+    const session = await client.session.findUniqueOrThrow({
+      where: { id: sessionId },
+      select: {
+        partnershipId: true,
+        title: true,
+        kind: true,
+        status: true,
+        partnership: { select: { name: true } },
+      },
+    });
+    const partners = await client.partner.findMany({
+      where: { partnershipId: session.partnershipId },
       orderBy: { orderIndex: 'asc' },
       select: { id: true, fullName: true, role: true },
     });
-    const clauses = await this.prisma.clause.findMany({
+    const clauses = await client.clause.findMany({
       where: { sessionId },
       orderBy: { question: { orderIndex: 'asc' } },
       include: {
@@ -138,7 +175,7 @@ export class AgreementService {
     ).length;
 
     return {
-      partnershipName: partnership.name,
+      partnershipName: session.partnership.name,
       participants: partners.map((p) => ({ fullName: p.fullName, role: p.role })),
       sessionTitle: session.title,
       sessionKind: session.kind,

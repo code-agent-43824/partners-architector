@@ -90,6 +90,10 @@ git SHA it was built from: images are tagged `localhost/psa-api:<sha>` and `loca
 - The partner cabinet is authorised only by the secret token in its URL (ADR 0004). The exception
   filter masks it in logs (`redactPath`), and so does the access log format in `apps/web/nginx.conf`;
   any new logging of request paths must do the same.
+- The protocol of a completed session is served from the snapshot in `session_protocol`, stored on
+  completion. Old snapshots keep the shape they were stored with, so a new field in
+  `AgreementDocument` must be optional for every reader. Sessions completed before the table existed
+  have no snapshot and are assembled from the current data.
 - The principles in the protocol come from a code constant (`apps/api/src/seed/principles.ts`), not
   from the database.
 
