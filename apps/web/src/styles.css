@@ -560,7 +560,7 @@ a.link {
 /* ---------- Scenario: progress + two-pane ---------- */
 
 .progress {
-  margin: -0.35rem 0 0.5rem;
+  margin: 0 0 0.5rem;
   font-size: 0.9rem;
 }
 
@@ -569,7 +569,7 @@ a.link {
   grid-template-columns: 280px minmax(0, 1fr);
   gap: 1.5rem;
   align-items: start;
-  margin-top: 1.1rem;
+  margin-top: 0.4rem;
 }
 
 .toc {
@@ -761,6 +761,20 @@ a.link {
 
 .fold > textarea {
   width: 100%;
+}
+
+.folds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.4rem;
+}
+
+.folds:empty {
+  display: none;
+}
+
+.folds > .fold[open] {
+  flex-basis: 100%;
 }
 
 .related {
@@ -2600,8 +2614,19 @@ button.quiet:hover {
 
 .scenario-links {
   display: flex;
-  gap: 1.2rem;
+  gap: 0.3rem 1.2rem;
   flex-wrap: wrap;
+}
+
+.scenario-back {
+  margin-right: auto;
+}
+
+.scenario-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 1.2rem;
 }
 
 @media (max-width: 720px) {

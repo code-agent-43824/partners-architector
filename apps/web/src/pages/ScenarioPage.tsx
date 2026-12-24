@@ -198,44 +198,10 @@ export function ScenarioPage() {
 
   return (
     <>
-      <Link className="link" to={`/partnerships/${partnershipId}/sessions`}>
-        {t('scenario.back')}
-      </Link>
-      <h1>{t('scenario.title')}</h1>
-      <p className="muted progress">
-        {t('scenario.agreedOf')}: {agreed} / {total} · {t('scenario.heavyOpen')}: {heavyOpen} ·{' '}
-        {t('scenario.disputedParked')}: {disputedParked}
-      </p>
-      {archived || completed ? (
-        <p className="closed-notice">
-          {archived ? t('partnerships.archivedNotice') : t('sessions.completedNotice')}
-          {archived ? null : (
-            <button
-              type="button"
-              className="link"
-              disabled={reopen.isPending}
-              onClick={() => reopen.mutate(sessionId)}
-            >
-              {t('sessions.reopen')}
-            </button>
-          )}
-          {reopen.isError ? <span className="error">{apiErrorMessage(reopen.error)}</span> : null}
-        </p>
-      ) : null}
-      {protocol.isError ? <p className="error">{apiErrorMessage(protocol.error)}</p> : null}
-      {attention.size > 0 ? (
-        <p className="compat-banner">
-          <span className="zone-chip zone-yellow" aria-hidden="true" />
-          {t('compat.adaptedBanner')} — {t('compat.adaptedCount')}: {attention.size}
-          {showPrivate && pesp?.score !== undefined ? (
-            <span className="compat-banner-score">
-              {t('poll.pespScore')}: <strong>{Math.round(pesp.score)}</strong>
-              {pesp.level ? ` · ${t('poll.pespLevel')} ${pesp.level}` : ''}
-            </span>
-          ) : null}
-        </p>
-      ) : null}
-      <p className="scenario-links">
+      <div className="scenario-links">
+        <Link className="link scenario-back" to={`/partnerships/${partnershipId}/sessions`}>
+          {t('scenario.back')}
+        </Link>
         <Link
           className="link"
           to={`/partnerships/${partnershipId}/sessions/${sessionId}/agreement`}
@@ -255,8 +221,45 @@ export function ScenarioPage() {
             {showPrivate ? t('private.hide') : t('private.show')}
           </button>
         ) : null}
-      </p>
-
+      </div>
+      <div className="scenario-title">
+        <h1>{t('scenario.title')}</h1>
+        <p className="muted progress">
+          {t('scenario.agreedOf')}: {agreed} / {total} · {t('scenario.heavyOpen')}: {heavyOpen} ·{' '}
+          {t('scenario.disputedParked')}: {disputedParked}
+          {attention.size > 0 ? (
+            <span title={t('compat.adaptedBanner')}>
+              {' '}
+              · {t('compat.adaptedCount')}: {attention.size}
+            </span>
+          ) : null}
+        </p>
+      </div>
+      {archived || completed ? (
+        <p className="closed-notice">
+          {archived ? t('partnerships.archivedNotice') : t('sessions.completedNotice')}
+          {archived ? null : (
+            <button
+              type="button"
+              className="link"
+              disabled={reopen.isPending}
+              onClick={() => reopen.mutate(sessionId)}
+            >
+              {t('sessions.reopen')}
+            </button>
+          )}
+          {reopen.isError ? <span className="error">{apiErrorMessage(reopen.error)}</span> : null}
+        </p>
+      ) : null}
+      {protocol.isError ? <p className="error">{apiErrorMessage(protocol.error)}</p> : null}
+      {showPrivate && pesp?.score !== undefined ? (
+        <p className="compat-banner">
+          <span>
+            {t('poll.pespScore')}: <strong>{Math.round(pesp.score)}</strong>
+            {pesp.level ? ` · ${t('poll.pespLevel')} ${pesp.level}` : ''}
+          </span>
+        </p>
+      ) : null}
       {selected ? (
         <div className="scenario">
           <nav className="toc" aria-label={t('scenario.tocTitle')}>
@@ -563,64 +566,73 @@ function ClauseCard({
         <span className={`badge badge-${clause.status}`}>{t(statusLabelKey[clause.status])}</span>
       </div>
 
-      {attention?.length || reactions?.length ? (
-        <details className="fold">
-          <summary>{t('private.block')}</summary>
-          {attention && attention.length > 0 ? (
-            <div className="compat-callout">
-              <p className="compat-callout-title">{t('compat.calloutTitle')}</p>
-              <ul>
-                {attention.map((zone) => (
-                  <li key={zone.code}>
-                    <span className={`zone-chip zone-${zone.zone}`} aria-hidden="true" />
-                    <span>{zone.name}</span>
-                    {zone.values ? (
-                      <span className="muted"> — {zone.values.map(Math.round).join(' | ')}</span>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-              <p className="muted compat-callout-hint">{t('compat.calloutHint')}</p>
-            </div>
-          ) : null}
-
-          {reactions && reactions.length > 0 ? (
-            <div className="poll-callout">
-              <p className="poll-callout-title">{t('poll.blockTitle')}</p>
-              <ul>
-                {reactions.map((reaction) => (
-                  <li key={reaction.partnerId}>
-                    <span
-                      className={`imp-chip imp-${reaction.importance ?? 'none'}`}
-                      aria-hidden="true"
-                    />
-                    <span className="poll-partner">{reaction.partnerName}</span>
-                    {reaction.importance ? (
-                      <span className="muted"> — {t(importanceLabelKey[reaction.importance])}</span>
-                    ) : null}
-                    {reaction.text ? (
-                      <p className="poll-answer">{reaction.text}</p>
-                    ) : (
-                      <p className="poll-answer muted">{t('poll.noAnswer')}</p>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-        </details>
-      ) : null}
-
       {clause.question.prompt ? <p className="clause-prompt">{clause.question.prompt}</p> : null}
-      {clause.question.helperQuestions.length > 0 ? (
-        <ul className="helpers">
-          {clause.question.helperQuestions.map((helper) => (
-            <li key={helper} className="muted">
-              {helper}
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <div className="folds">
+        {clause.question.helperQuestions.length > 0 ? (
+          <details className="fold">
+            <summary>
+              {t('scenario.helpers')} ({clause.question.helperQuestions.length})
+            </summary>
+            <ul className="helpers">
+              {clause.question.helperQuestions.map((helper) => (
+                <li key={helper} className="muted">
+                  {helper}
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
+        {attention?.length || reactions?.length ? (
+          <details className="fold">
+            <summary>{t('private.block')}</summary>
+            {attention && attention.length > 0 ? (
+              <div className="compat-callout">
+                <p className="compat-callout-title">{t('compat.calloutTitle')}</p>
+                <ul>
+                  {attention.map((zone) => (
+                    <li key={zone.code}>
+                      <span className={`zone-chip zone-${zone.zone}`} aria-hidden="true" />
+                      <span>{zone.name}</span>
+                      {zone.values ? (
+                        <span className="muted"> — {zone.values.map(Math.round).join(' | ')}</span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+                <p className="muted compat-callout-hint">{t('compat.calloutHint')}</p>
+              </div>
+            ) : null}
+
+            {reactions && reactions.length > 0 ? (
+              <div className="poll-callout">
+                <p className="poll-callout-title">{t('poll.blockTitle')}</p>
+                <ul>
+                  {reactions.map((reaction) => (
+                    <li key={reaction.partnerId}>
+                      <span
+                        className={`imp-chip imp-${reaction.importance ?? 'none'}`}
+                        aria-hidden="true"
+                      />
+                      <span className="poll-partner">{reaction.partnerName}</span>
+                      {reaction.importance ? (
+                        <span className="muted">
+                          {' '}
+                          — {t(importanceLabelKey[reaction.importance])}
+                        </span>
+                      ) : null}
+                      {reaction.text ? (
+                        <p className="poll-answer">{reaction.text}</p>
+                      ) : (
+                        <p className="poll-answer muted">{t('poll.noAnswer')}</p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </details>
+        ) : null}
+      </div>
 
       {related.length > 0 ? (
         <p className="muted related">
