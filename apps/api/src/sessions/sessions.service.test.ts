@@ -214,6 +214,15 @@ describe('SessionsService', () => {
       new Prisma.PrismaClientKnownRequestError('gone', { code: 'P2025', clientVersion: 'test' }),
     );
     await expect(service.complete(architect, PID, SID)).rejects.toBeInstanceOf(ConflictException);
+    // A block changed meanwhile: completed again, from the data as it is now.
+    const conflict = new Prisma.PrismaClientKnownRequestError('conflict', {
+      code: 'P2034',
+      clientVersion: 'test',
+    });
+    agreement.saveSnapshot.mockClear();
+    prisma.session.update.mockRejectedValueOnce(conflict).mockRejectedValueOnce(conflict);
+    await expect(service.complete(architect, PID, SID)).resolves.toMatchObject({ id: SID });
+    expect(agreement.saveSnapshot).toHaveBeenCalledTimes(1);
     // Without its snapshot the session does not complete.
     agreement.saveSnapshot.mockRejectedValueOnce(new Error('no space'));
     await expect(service.complete(architect, PID, SID)).rejects.toThrow('no space');

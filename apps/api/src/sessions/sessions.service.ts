@@ -16,6 +16,9 @@ import type { CreateSessionDto } from './dto';
 /** A session needs at least this many partners before it can be started (FR-2.3/2.5). */
 export const MIN_PARTNERS_TO_START = 2;
 
+/** Each retry waits for the change that got in the way, so a few are plenty. */
+const COMPLETION_ATTEMPTS = 10;
+
 function notInProgress(): ConflictException {
   return new ConflictException('Only an in-progress session can be completed');
 }
@@ -104,33 +107,40 @@ export class SessionsService {
 
   async complete(user: AuthUser, partnershipId: string, sessionId: string): Promise<Session> {
     await this.assertPartnershipAccess(user, partnershipId);
-    const session = await this.getOwnedSession(partnershipId, sessionId);
-    if (session.status !== SessionStatus.in_progress) {
-      throw notInProgress();
-    }
-    try {
-      return await this.prisma.$transaction(
-        async (tx) => {
-          const completed = await tx.session.update({
-            where: { id: sessionId, status: SessionStatus.in_progress },
-            data: { status: SessionStatus.completed, completedAt: new Date() },
-          });
-          await this.agreement.saveSnapshot(tx, sessionId);
-          return completed;
-        },
-        // The snapshot takes several queries, which must all see the same data.
-        { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
-      );
-    } catch (error) {
-      // Lost to a simultaneous request: no such row any more, or a write conflict.
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        (error.code === 'P2025' || error.code === 'P2034')
-      ) {
+    for (let attempt = 1; ; attempt += 1) {
+      const session = await this.getOwnedSession(partnershipId, sessionId);
+      if (session.status !== SessionStatus.in_progress) {
         throw notInProgress();
       }
-      throw error;
+      try {
+        return await this.storeCompletion(sessionId);
+      } catch (error) {
+        const code = error instanceof Prisma.PrismaClientKnownRequestError ? error.code : null;
+        if (code === 'P2025') {
+          throw notInProgress(); // completed by a simultaneous request
+        }
+        // A block or the session changed meanwhile: start over from what is there now.
+        if (code !== 'P2034' || attempt === COMPLETION_ATTEMPTS) {
+          throw error;
+        }
+      }
     }
+  }
+
+  private storeCompletion(sessionId: string): Promise<Session> {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const completed = await tx.session.update({
+          where: { id: sessionId, status: SessionStatus.in_progress },
+          data: { status: SessionStatus.completed, completedAt: new Date() },
+        });
+        await this.agreement.saveSnapshot(tx, sessionId);
+        return completed;
+      },
+      // The snapshot takes several queries, which must all see the same data. It
+      // is also what makes this fail, not miss it, when a block has just changed.
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
   }
 
   /** Back to work: the way out of a completion made too early. */

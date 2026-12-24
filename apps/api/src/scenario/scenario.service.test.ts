@@ -45,6 +45,7 @@ function makePrisma() {
     },
     clauseSignoff: { upsert: vi.fn(), updateMany: vi.fn() },
     clauseVersion: { create: vi.fn(), findMany: vi.fn(), findUnique: vi.fn() },
+    $executeRaw: vi.fn().mockResolvedValue(1),
     $transaction: vi.fn(),
   };
   prisma.$transaction.mockImplementation((cb: (tx: typeof prisma) => unknown) => cb(prisma));
@@ -94,6 +95,23 @@ describe('ScenarioService', () => {
     await expect(
       service.updateClause(architect, PID, SID, CID, { status: ClauseStatus.in_progress }),
     ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('refuses a change once the session has been completed', async () => {
+    grantAccess();
+    prisma.clause.findUnique.mockResolvedValue({ id: CID, sessionId: SID, text: 'x' });
+    prisma.partner.findUnique.mockResolvedValue({ partnershipId: PID });
+    prisma.clauseVersion.findUnique.mockResolvedValue({ id: VID, clauseId: CID, text: 'y' });
+    prisma.$executeRaw.mockResolvedValue(0);
+    for (const change of [
+      service.updateClause(architect, PID, SID, CID, { text: 'z' }),
+      service.setSignoff(architect, PID, SID, CID, PARTNER, { agreed: true }),
+      service.restoreVersion(architect, PID, SID, CID, VID),
+    ]) {
+      await expect(change).rejects.toMatchObject({ response: { code: 'session_completed' } });
+    }
+    expect(prisma.clause.update).not.toHaveBeenCalled();
+    expect(prisma.clauseSignoff.upsert).not.toHaveBeenCalled();
   });
 
   it('refuses "agreed" without agreement text but allows it once text exists', async () => {

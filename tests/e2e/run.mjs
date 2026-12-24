@@ -250,6 +250,9 @@ function apiClient(baseUrl, jar = new CookieJar()) {
       if (cookie) {
         headers.cookie = cookie;
       }
+      if (this.address) {
+        headers['x-forwarded-for'] = this.address;
+      }
       const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
       if (body !== undefined && !isForm) {
         headers['content-type'] = 'application/json';
@@ -324,6 +327,103 @@ async function createCase(client, name, partnerNames) {
 }
 
 /** The protocol of a completed session is the one it was completed with. */
+/**
+ * A change sent together with the completion is either in the stored protocol
+ * or refused; which of the two happens is up to timing, so many rounds are run.
+ */
+async function checkCompletionRace(client, databaseUrl) {
+  const { path, partners } = await createCase(client, 'Гонка с завершением', ['Анна', 'Борис']);
+  const session = await client.post(`${path}/sessions`, { kind: 'initial' }, 201);
+  const sessionPath = `${path}/sessions/${session.payload.id}`;
+  await client.post(`${sessionPath}/start`);
+  const [clause] = (await client.get(`${sessionPath}/clauses`)).payload;
+  const clausePath = `${sessionPath}/clauses/${clause.id}`;
+  const versions = [];
+  for (const text of ['<p>Версия А</p>', '<p>Версия Б</p>']) {
+    await client.patch(clausePath, { text });
+    versions.push({ text, id: (await client.post(`${clausePath}/versions`, {}, 201)).payload.id });
+  }
+
+  // Each change differs from the state before it, so a lost one is visible.
+  const changes = {
+    edit: (round) => {
+      const text = `<p>Правка ${round}</p>`;
+      return ['PATCH', clausePath, { text }, (section) => section.text === text];
+    },
+    signoff: (round, before) => {
+      const agreed = !before.signoffs[0].agreed;
+      return [
+        'PUT',
+        `${clausePath}/signoffs/${partners[0].id}`,
+        { agreed },
+        (section) => section.signoffs[0].agreed === agreed,
+      ];
+    },
+    restore: (round, before) => {
+      const version = versions.find((item) => item.text !== before.text);
+      return [
+        'POST',
+        `${clausePath}/versions/${version.id}/restore`,
+        undefined,
+        (section) => section.text === version.text,
+      ];
+    },
+  };
+  const section = async () =>
+    (await client.get(`${sessionPath}/agreement`)).payload.sections.find(
+      (item) => item.number === clause.question.number,
+    );
+  const lost = [];
+  const seen = { accepted: 0, refused: 0 };
+  for (const [index, [name, change]] of Object.entries(changes).entries()) {
+    client.address = `10.0.0.${index + 1}`; // request limits are counted per address
+    for (const changeFirst of [true, false]) {
+      for (let round = 0; round < 14; round += 1) {
+        const [method, target, body, isIn] = change(`${changeFirst}-${round}`, await section());
+        const gap = round % 7;
+        const [answer, completion] = await Promise.all([
+          delay(changeFirst ? 0 : gap).then(() => client.request(method, target, body)),
+          delay(changeFirst ? gap : 0).then(() =>
+            client.request('POST', `${sessionPath}/complete`),
+          ),
+        ]);
+        assert.equal(completion.response.status, 200, `${name}: the session completes`);
+        if (answer.response.ok) {
+          seen.accepted += 1;
+        } else {
+          assert.equal(answer.response.status, 409, `${name}: ${JSON.stringify(answer.payload)}`);
+          assert.equal(answer.payload.error.code, 'session_completed');
+          seen.refused += 1;
+        }
+        if (isIn(await section()) !== answer.response.ok) {
+          lost.push(`${name}, ${changeFirst ? 'change' : 'completion'} first, ${gap} ms`);
+        }
+        await client.post(`${sessionPath}/reopen`);
+      }
+    }
+  }
+  client.address = undefined;
+  log(`completion race: ${JSON.stringify(seen)}, not matching the protocol: ${lost.length}`);
+  assert.deepEqual(lost, [], 'the protocol holds exactly the accepted changes');
+  assert.ok(seen.accepted > 0 && seen.refused > 0, 'both outcomes were exercised');
+
+  // The completion begins while a change is being written, waits and includes it.
+  const text = '<p>Записано во время завершения</p>';
+  const completion = await withDatabase(databaseUrl, (prisma) =>
+    prisma.$transaction(async (tx) => {
+      const where = { id: session.payload.id };
+      await tx.session.update({ where, data: { title: 'Правка' } });
+      await tx.clause.update({ where: { id: clause.id }, data: { text } });
+      const request = client.request('POST', `${sessionPath}/complete`);
+      await delay(500);
+      return { request };
+    }),
+  );
+  assert.equal((await completion.request).response.status, 200);
+  assert.equal((await section()).text, text);
+  await client.delete(path);
+}
+
 async function checkCompletedProtocol(client, databaseUrl) {
   const { path, partners } = await createCase(client, 'Снимок протокола', [
     'Анна',
@@ -968,6 +1068,7 @@ async function runApiAssertions(baseUrl, databaseUrl) {
   await userA.delete(`/partnerships/${tooSmallPartnership.payload.id}`);
   await userA.get(`/partnerships/${partnershipId}`, 404);
 
+  await checkCompletionRace(userA, databaseUrl);
   await checkCompletedProtocol(userA, databaseUrl);
   await checkQuestionnaireVersion(userA, baseUrl, databaseUrl);
 }

@@ -15,6 +15,7 @@ import {
 } from '@prisma/client';
 
 import type { AuthUser } from '../auth/auth.types';
+import { sessionCompletedError } from '../common/open-case.guard';
 import { assertCanAccessOwned } from '../common/ownership';
 import { PrismaService } from '../prisma/prisma.service';
 import type { SaveVersionDto, SetSignoffDto, StructuredData, UpdateClauseDto } from './dto';
@@ -101,11 +102,13 @@ export class ScenarioService {
       throw new NotFoundException('Partner not found');
     }
     const signedAt = dto.agreed ? new Date() : null;
-    return this.prisma.clauseSignoff.upsert({
-      where: { clauseId_partnerId: { clauseId, partnerId } },
-      update: { agreed: dto.agreed, signedAt },
-      create: { clauseId, partnerId, agreed: dto.agreed, signedAt },
-    });
+    return this.inOpenSession(sessionId, (tx) =>
+      tx.clauseSignoff.upsert({
+        where: { clauseId_partnerId: { clauseId, partnerId } },
+        update: { agreed: dto.agreed, signedAt },
+        create: { clauseId, partnerId, agreed: dto.agreed, signedAt },
+      }),
+    );
   }
 
   async updateClause(
@@ -116,8 +119,17 @@ export class ScenarioService {
     dto: UpdateClauseDto,
   ): Promise<Clause> {
     await this.assertSessionAccess(user, partnershipId, sessionId);
-    const clause = await this.getClauseInSession(clauseId, sessionId);
     await this.assertKnownPartners(partnershipId, dto.structuredData);
+    return this.inOpenSession(sessionId, (tx) => this.applyUpdate(tx, sessionId, clauseId, dto));
+  }
+
+  private async applyUpdate(
+    tx: Prisma.TransactionClient,
+    sessionId: string,
+    clauseId: string,
+    dto: UpdateClauseDto,
+  ): Promise<Clause> {
+    const clause = await this.getClauseInSession(clauseId, sessionId, tx);
     const text =
       dto.text === undefined || dto.text === null ? dto.text : sanitizeClauseHtml(dto.text);
 
@@ -169,35 +181,26 @@ export class ScenarioService {
       id: clauseId,
       ...(dto.expectedUpdatedAt ? { updatedAt: new Date(dto.expectedUpdatedAt) } : {}),
     };
-    if (!becameAgreed && !contentChanged) {
-      try {
-        return await this.prisma.clause.update({ where, data, include: clauseInclude });
-      } catch (error) {
-        // The same change sent again because its first answer never arrived.
-        const isRepeat = Object.entries(data).every(([field, value]) =>
-          isDeepStrictEqual(value ?? null, clause[field as keyof Clause] ?? null),
-        );
-        if (isRepeat && isMissingRow(error)) {
-          return this.prisma.clause.findUniqueOrThrow({
-            where: { id: clauseId },
-            include: clauseInclude,
-          });
-        }
-        return rethrowAsChanged(error);
-      }
+    if (contentChanged) {
+      await this.clearSignoffs(tx, clauseId);
     }
-    return this.prisma.$transaction(async (tx) => {
-      if (contentChanged) {
-        await this.clearSignoffs(tx, clauseId);
+    let updated: Clause;
+    try {
+      updated = await tx.clause.update({ where, data, include: clauseInclude });
+    } catch (error) {
+      // The same change sent again because its first answer never arrived.
+      const isRepeat = Object.entries(data).every(([field, value]) =>
+        isDeepStrictEqual(value ?? null, clause[field as keyof Clause] ?? null),
+      );
+      if (isRepeat && isMissingRow(error)) {
+        return tx.clause.findUniqueOrThrow({ where: { id: clauseId }, include: clauseInclude });
       }
-      const updated = await tx.clause
-        .update({ where, data, include: clauseInclude })
-        .catch(rethrowAsChanged);
-      if (becameAgreed) {
-        await tx.clauseVersion.create({ data: this.versionData(updated, null) });
-      }
-      return updated;
-    });
+      return rethrowAsChanged(error);
+    }
+    if (becameAgreed) {
+      await tx.clauseVersion.create({ data: this.versionData(updated, null) });
+    }
+    return updated;
   }
 
   async listVersions(
@@ -239,7 +242,7 @@ export class ScenarioService {
     versionId: string,
   ): Promise<Clause> {
     await this.assertSessionAccess(user, partnershipId, sessionId);
-    const clause = await this.getClauseInSession(clauseId, sessionId);
+    await this.getClauseInSession(clauseId, sessionId);
     const version = await this.prisma.clauseVersion.findUnique({ where: { id: versionId } });
     if (!version || version.clauseId !== clauseId) {
       throw new NotFoundException('Version not found');
@@ -249,7 +252,8 @@ export class ScenarioService {
     const text = version.text === null ? null : sanitizeClauseHtml(version.text);
     // Versions saved before shares were recorded hold null: keep the current ones.
     const structuredData = version.structuredData;
-    return this.prisma.$transaction(async (tx) => {
+    return this.inOpenSession(sessionId, async (tx) => {
+      const clause = await this.getClauseInSession(clauseId, sessionId, tx);
       await tx.clauseVersion.create({ data: this.versionData(clause, null) });
       const sharesChanged =
         structuredData !== null && !isDeepStrictEqual(structuredData, clause.structuredData ?? {});
@@ -297,8 +301,32 @@ export class ScenarioService {
     }
   }
 
-  private async getClauseInSession(clauseId: string, sessionId: string): Promise<Clause> {
-    const clause = await this.prisma.clause.findUnique({ where: { id: clauseId } });
+  /**
+   * Runs a change to a block together with a write to its session's row, so that
+   * a change and a completion cannot pass each other: the later of the two waits
+   * for the first. A change that comes second is refused; a completion that does
+   * starts over and stores the change (SessionsService.complete).
+   */
+  private inOpenSession<T>(
+    sessionId: string,
+    change: (tx: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    return this.prisma.$transaction(async (tx) => {
+      const open = await tx.$executeRaw`
+        UPDATE session SET status = status WHERE id = ${sessionId}::uuid AND status <> 'completed'`;
+      if (open === 0) {
+        throw sessionCompletedError();
+      }
+      return change(tx);
+    });
+  }
+
+  private async getClauseInSession(
+    clauseId: string,
+    sessionId: string,
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<Clause> {
+    const clause = await client.clause.findUnique({ where: { id: clauseId } });
     if (!clause || clause.sessionId !== sessionId) {
       throw new NotFoundException('Clause not found');
     }

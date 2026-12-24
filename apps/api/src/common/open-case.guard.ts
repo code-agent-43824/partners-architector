@@ -22,10 +22,18 @@ export function archivedError(): ConflictException {
   return new ConflictException({ message: 'The partnership is archived', code: 'archived' });
 }
 
+export function sessionCompletedError(): ConflictException {
+  return new ConflictException({
+    message: 'The session is completed',
+    code: 'session_completed',
+  });
+}
+
 /**
  * Keeps closed cases as they are: nothing inside an archived partnership can be
  * changed, nor can the blocks of a completed session. Reading stays possible.
- * Whether the case exists and belongs to the user is left to the services.
+ * Whether the case exists and belongs to the user is left to the services, and
+ * so is a session completed after this check (ScenarioService.inOpenSession).
  */
 @Injectable()
 export class OpenCaseGuard implements CanActivate {
@@ -52,10 +60,7 @@ export class OpenCaseGuard implements CanActivate {
         select: { status: true },
       });
       if (session?.status === SessionStatus.completed) {
-        throw new ConflictException({
-          message: 'The session is completed',
-          code: 'session_completed',
-        });
+        throw sessionCompletedError();
       }
     }
     return true;
