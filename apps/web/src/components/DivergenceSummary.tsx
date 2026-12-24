@@ -24,6 +24,15 @@ const importanceLabelKey = {
   high: 'questionnaire.importance.high',
 } as const;
 
+/**
+ * Equal importance is not agreement: once a partner has written an answer, the
+ * block loses the green until the architect has read what the answers say.
+ */
+function levelClass(question: DivergenceQuestion): string {
+  const unread = question.level === 'aligned' && question.marks.some((mark) => mark.text !== null);
+  return unread ? 'level-unread' : `level-${question.level}`;
+}
+
 function anchorId(number: number): string {
   return `diverge-q-${number}`;
 }
@@ -90,7 +99,7 @@ export function DivergenceSummary({ partnershipId }: { partnershipId: string }) 
           {t('diverge.level.moderate')}
         </li>
         <li>
-          <span className="diverge-count aligned">{summary.totals.aligned}</span>
+          <span className="diverge-count">{summary.totals.aligned}</span>
           {t('diverge.level.aligned')}
         </li>
         <li>
@@ -182,7 +191,7 @@ function Matrix({
         </thead>
         <tbody>
           {rows.map((question) => (
-            <tr key={question.number} className={`diverge-row level-${question.level}`}>
+            <tr key={question.number} className={`diverge-row ${levelClass(question)}`}>
               <th scope="row">
                 <a href={`#${anchorId(question.number)}`} className="diverge-row-link">
                   <span className="diverge-num">{question.number}</span>
@@ -210,7 +219,7 @@ function Matrix({
                 </td>
               ))}
               <td>
-                <span className={`diverge-bar level-${question.level}`}>
+                <span className={`diverge-bar ${levelClass(question)}`}>
                   {t(levelLabelKey[question.level])}
                 </span>
               </td>
@@ -245,14 +254,14 @@ function Matrix({
 
 function QuestionCard({ question, summary }: { question: DivergenceQuestion; summary: Summary }) {
   return (
-    <article id={anchorId(question.number)} className={`diverge-card level-${question.level}`}>
+    <article id={anchorId(question.number)} className={`diverge-card ${levelClass(question)}`}>
       <div className="diverge-card-head">
         <span className="diverge-num">{question.number}</span>
         <strong>{question.title}</strong>
         {question.isSensitive ? (
           <span className="badge badge-heavy">{t('scenario.heavyBadge')}</span>
         ) : null}
-        <span className={`diverge-bar level-${question.level}`}>
+        <span className={`diverge-bar ${levelClass(question)}`}>
           {t(levelLabelKey[question.level])}
         </span>
       </div>

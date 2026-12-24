@@ -2325,10 +2325,6 @@ button.quiet:hover {
   color: var(--warn);
 }
 
-.diverge-count.aligned {
-  color: var(--ok);
-}
-
 .diverge-method {
   margin: 0.2rem 0 1.1rem;
   font-size: 0.82rem;
