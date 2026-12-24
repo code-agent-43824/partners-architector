@@ -580,6 +580,10 @@ async function runApiAssertions(baseUrl, databaseUrl) {
   );
   await userB.post('/auth/login', { email: emailB, password: 'Password123!' });
   await userB.get(`/partnerships/${partnershipId}`, 403);
+  // An administrator manages accounts, not other people's cases.
+  await admin.get(`/partnerships/${partnershipId}`, 403);
+  await admin.get(`/partnerships/${partnershipId}/questionnaire/reactions`, 403);
+  assert.deepEqual((await admin.get('/partnerships?status=all')).payload, []);
 
   const partners = [];
   for (const fullName of [

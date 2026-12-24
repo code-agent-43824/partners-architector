@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { type Partnership, PartnershipStatus, Role } from '@prisma/client';
+import { type Partnership, PartnershipStatus } from '@prisma/client';
 
 import type { AuthUser } from '../auth/auth.types';
 import { archivedError } from '../common/open-case.guard';
@@ -27,8 +27,7 @@ export class PartnershipsService {
   list(user: AuthUser, query: ListPartnershipsQueryDto): Promise<Partnership[]> {
     return this.prisma.partnership.findMany({
       where: {
-        // Data isolation (SEC-5): architects see only their own; admin sees all.
-        ...(user.role === Role.admin ? {} : { ownerAccountId: user.id }),
+        ownerAccountId: user.id, // data isolation (SEC-5), admins included
         ...(query.status === 'all'
           ? {}
           : {

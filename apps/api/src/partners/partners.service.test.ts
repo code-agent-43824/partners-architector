@@ -69,7 +69,7 @@ describe('PartnersService', () => {
     prisma.partnership.findUnique.mockResolvedValue({ ownerAccountId });
   }
 
-  it('list denies another architect but allows the owner and an admin', async () => {
+  it('list denies another architect and an admin but allows the owner', async () => {
     prisma.partner.findMany.mockResolvedValue([]);
 
     ownedBy(OTHER_OWNER);
@@ -79,7 +79,7 @@ describe('PartnersService', () => {
     await expect(service.list(architect, PID)).resolves.toEqual([]);
 
     ownedBy(OTHER_OWNER);
-    await expect(service.list(admin, PID)).resolves.toEqual([]);
+    await expect(service.list(admin, PID)).rejects.toBeInstanceOf(ForbiddenException);
   });
 
   it('throws NotFound when the partnership is missing', async () => {

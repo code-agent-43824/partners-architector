@@ -65,7 +65,7 @@ describe('ScenarioService', () => {
     prisma.session.findUnique.mockResolvedValue({ partnershipId: PID });
   }
 
-  it('list denies another architect but allows the owner and an admin', async () => {
+  it('list denies another architect and an admin but allows the owner', async () => {
     prisma.clause.findMany.mockResolvedValue([]);
 
     grantAccess(OTHER_OWNER);
@@ -77,7 +77,7 @@ describe('ScenarioService', () => {
     await expect(service.listClauses(architect, PID, SID)).resolves.toEqual([]);
 
     grantAccess(OTHER_OWNER);
-    await expect(service.listClauses(admin, PID, SID)).resolves.toEqual([]);
+    await expect(service.listClauses(admin, PID, SID)).rejects.toBeInstanceOf(ForbiddenException);
   });
 
   it('throws NotFound when the session is not in the partnership', async () => {

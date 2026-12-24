@@ -70,10 +70,10 @@ describe('PartnershipsService', () => {
     expect(lastWhere(prisma.partnership.findMany).status).toBe(PartnershipStatus.active);
   });
 
-  it('list is unscoped for an admin and "all" status', async () => {
+  it('list is scoped by owner for an admin and with "all" statuses too', async () => {
     prisma.partnership.findMany.mockResolvedValue([]);
     await service.list(admin, { status: 'all' });
-    expect(lastWhere(prisma.partnership.findMany).ownerAccountId).toBeUndefined();
+    expect(lastWhere(prisma.partnership.findMany).ownerAccountId).toBe(admin.id);
     expect(lastWhere(prisma.partnership.findMany).status).toBeUndefined();
   });
 
@@ -82,10 +82,10 @@ describe('PartnershipsService', () => {
     await expect(service.get(architect, 'missing')).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it("get denies another architect's partnership but allows the owner and an admin", async () => {
+  it("get denies another architect's partnership, to an admin too, but allows the owner", async () => {
     prisma.partnership.findUnique.mockResolvedValue({ id: 'p1', ownerAccountId: OTHER_OWNER });
     await expect(service.get(architect, 'p1')).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(service.get(admin, 'p1')).resolves.toMatchObject({ id: 'p1' });
+    await expect(service.get(admin, 'p1')).rejects.toBeInstanceOf(ForbiddenException);
 
     prisma.partnership.findUnique.mockResolvedValue({ id: 'p1', ownerAccountId: architect.id });
     await expect(service.get(architect, 'p1')).resolves.toMatchObject({ id: 'p1' });
