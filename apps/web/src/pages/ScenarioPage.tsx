@@ -16,6 +16,7 @@ import { Modal } from '../components/Modal';
 import { RichTextEditor } from '../components/RichTextEditor';
 import { SharesEditor } from '../components/SharesEditor';
 import { t, type TranslationKey } from '../i18n';
+import { isOpen, relatedClauses } from '../lib/relatedBlocks';
 import { useSaveState } from '../lib/saveQueue';
 import { SHARES_BLOCK } from '../lib/shares';
 import {
@@ -57,8 +58,6 @@ const statusLabelKey: Record<ClauseStatus, TranslationKey> = {
   disputed: 'scenario.status.disputed',
   not_applicable: 'scenario.status.not_applicable',
 };
-
-const OPEN_HEAVY_EXCLUDED: ClauseStatus[] = ['agreed', 'not_applicable'];
 
 const importanceLabelKey: Record<'low' | 'medium' | 'high', TranslationKey> = {
   low: 'questionnaire.importance.low',
@@ -171,9 +170,7 @@ export function ScenarioPage() {
   const partnersLoaded = partnersQuery.isFetchedAfterMount && partnersQuery.data !== undefined;
   const total = clauses.length;
   const agreed = clauses.filter((c) => c.status === 'agreed').length;
-  const heavyOpen = clauses.filter(
-    (c) => c.question.isSensitive && !OPEN_HEAVY_EXCLUDED.includes(c.status),
-  ).length;
+  const heavyOpen = clauses.filter((c) => c.question.isSensitive && isOpen(c)).length;
   const disputedParked = clauses.filter(
     (c) => c.status === 'disputed' || c.status === 'parked',
   ).length;
@@ -321,6 +318,8 @@ export function ScenarioPage() {
               partnershipId={partnershipId}
               sessionId={sessionId}
               clause={selected}
+              related={relatedClauses(selected, clauses)}
+              onSelect={select}
               partners={partners}
               partnersLoaded={partnersLoaded}
               attention={attention.get(selected.question.number)}
@@ -340,6 +339,9 @@ interface ClauseCardProps {
   partnershipId: string;
   sessionId: string;
   clause: Clause;
+  /** Blocks this one refers to in its text. */
+  related: Clause[];
+  onSelect: (clause: Clause) => void;
   partners: Partner[];
   partnersLoaded: boolean;
   /** Compatibility-test zones mapped to this block (D9), red first. */
@@ -356,6 +358,8 @@ function ClauseCard({
   partnershipId,
   sessionId,
   clause,
+  related,
+  onSelect,
   partners,
   partnersLoaded,
   attention,
@@ -542,6 +546,26 @@ function ClauseCard({
             </li>
           ))}
         </ul>
+      ) : null}
+
+      {related.length > 0 ? (
+        <p className="muted related">
+          {t('scenario.related')}:
+          {related.map((other) => (
+            <span key={other.id}>
+              <span className={`dot dot-${other.status}`} aria-hidden="true" />
+              <button
+                type="button"
+                className="link"
+                title={other.question.title}
+                onClick={() => onSelect(other)}
+              >
+                №{other.question.number}
+              </button>{' '}
+              — {t(statusLabelKey[other.status])}
+            </span>
+          ))}
+        </p>
       ) : null}
 
       {clause.status === 'not_applicable' && clause.naReason ? (

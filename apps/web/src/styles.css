@@ -753,6 +753,19 @@ a.link {
   color: var(--muted-ink);
 }
 
+.related {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.9rem;
+  font-size: 0.855rem;
+}
+
+.related > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
 .na-reason {
   padding: 0.55rem 0.8rem;
   background: var(--neutral-bg);

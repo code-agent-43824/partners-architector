@@ -81,6 +81,8 @@ git SHA it was built from: images are tagged `localhost/psa-api:<sha>` and `loca
   texts change: existing sessions keep the texts they were created with, new sessions take the new set,
   a questionnaire stays on the set its case was created with (`partnership.question_set_version`),
   and the base seed has to be rerun on the server.
+- Links between blocks have no list of their own: `apps/web/src/lib/relatedBlocks.ts` reads the
+  references «№ N» and «№ N–M» from the question texts, so rewording a question can add or drop a link.
 - `apps/api/Dockerfile` installs Chromium with a pinned `playwright-core@<version>`; it must equal the
   `playwright-core` version in `apps/api/package.json`.
 - `client_max_body_size` in `apps/web/nginx.conf` must stay above `MAX_TEST_IMPORT_BYTES` in the API, or

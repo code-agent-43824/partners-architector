@@ -272,6 +272,12 @@ function CompletionWarnings({ state }: { state: CompletionState }) {
         (state.openHeavy > 0 ? `, ${t('sessions.completeOpenHeavy')}: ${state.openHeavy}` : '')
       : null,
     state.unconfirmed > 0 ? `${t('sessions.completeUnconfirmed')}: ${state.unconfirmed}` : null,
+    state.waiting.length > 0
+      ? `${t('sessions.completeWaiting')}: ` +
+        state.waiting
+          .map(({ block, on }) => `№${block} (${on.map((n) => `№${n}`).join(', ')})`)
+          .join('; ')
+      : null,
     state.sharesTotal !== null ? `${t('sessions.completeShares')}: ${state.sharesTotal}%` : null,
   ].filter((warning) => warning !== null);
   return warnings.length > 0 ? (

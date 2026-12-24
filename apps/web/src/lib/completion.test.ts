@@ -11,7 +11,7 @@ function clause(number: number, patch: object = {}): Clause {
       { partnerId: 'b', agreed: true },
     ],
     structuredData: null,
-    question: { number, isSensitive: false },
+    question: { number, isSensitive: false, prompt: null, helperQuestions: [] },
     ...patch,
   } as unknown as Clause;
 }
@@ -36,6 +36,7 @@ describe('completionState', () => {
       open: 0,
       openHeavy: 0,
       unconfirmed: 0,
+      waiting: [],
       sharesTotal: null,
     });
   });
@@ -43,7 +44,10 @@ describe('completionState', () => {
   it('counts open blocks, missing confirmations and a wrong total', () => {
     const clauses = [
       clause(1, { status: 'parked' }),
-      clause(2, { status: 'disputed', question: { number: 2, isSensitive: true } }),
+      clause(2, {
+        status: 'disputed',
+        question: { number: 2, isSensitive: true, prompt: null, helperQuestions: [] },
+      }),
       clause(3, { signoffs: [{ partnerId: 'a', agreed: true }] }),
       clause(5, { structuredData: shares(70, 20) }),
     ];
@@ -51,7 +55,29 @@ describe('completionState', () => {
       open: 2,
       openHeavy: 1,
       unconfirmed: 1,
+      waiting: [],
       sharesTotal: 90,
     });
+  });
+
+  it('names agreed blocks that rely on a block still open', () => {
+    const refersTo = (number: number, ...others: number[]) => ({
+      question: {
+        number,
+        isSensitive: false,
+        prompt: null,
+        helperQuestions: others.map((other) => `вопрос № ${other}`),
+      },
+    });
+    const clauses = [
+      clause(4),
+      clause(8, refersTo(8, 4)), // settled: №4 is agreed
+      clause(9, { ...refersTo(9, 6, 29), status: 'in_progress' }), // open itself
+      clause(28, refersTo(28, 4, 29)),
+      clause(29, { status: 'not_started' }),
+    ];
+    expect(completionState(clauses, ['a', 'b'], 5).waiting).toEqual([{ block: 28, on: [29] }]);
+    clauses[4] = clause(29, { status: 'not_applicable' });
+    expect(completionState(clauses, ['a', 'b'], 5).waiting).toEqual([]);
   });
 });

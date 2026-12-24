@@ -36,6 +36,19 @@ describe('QUESTIONS seed data', () => {
     }
   });
 
+  it('refers to other blocks in the form the scenario page links', () => {
+    for (const question of QUESTIONS) {
+      for (const text of [question.prompt, ...question.helperQuestions]) {
+        // apps/web/src/lib/relatedBlocks.ts reads «№ N» and «№ N–M».
+        for (const [reference, from, to] of text.matchAll(/№\s*(\d*)(?:\s*[–-]\s*(\d+))?/g)) {
+          for (const number of [from, to ?? from].map(Number)) {
+            expect(number >= 1 && number <= 30, `№${question.number}: ${reference}`).toBe(true);
+          }
+        }
+      }
+    }
+  });
+
   it('declares a non-empty question-set version', () => {
     expect(QUESTION_SET_VERSION.length).toBeGreaterThan(0);
   });
