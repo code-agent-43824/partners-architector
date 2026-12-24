@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
 # PSA production deploy from image archives pushed by GitHub Actions.
 #
-# Usage: deploy-from-images.sh <revision> <api.tar.gz> <web.tar.gz>
-#   revision   - git SHA baked into the image tags
-#   api.tar.gz - docker-archive containing localhost/psa-api:<rev>
-#   web.tar.gz - docker-archive containing localhost/psa-web:<rev>
+# Usage: deploy-from-images.sh <revision> <api.tar> <web.tar>
+#   revision - git SHA baked into the image tags
+#   api.tar  - docker-archive containing localhost/psa-api:<rev>
+#   web.tar  - docker-archive containing localhost/psa-web:<rev>
 #
 # Safety properties:
 # - DB (psa-db) is never recreated; a fresh pg_dump backup is taken first.
 # - Images are loaded and verified before any live container is touched.
 # - Candidate containers run on a temporary network against the live DB,
 #   health-checked, and only then is the live pair switched.
-# - On failure the live stack keeps running and candidates are removed.
+# - On failure before the switch the live stack keeps running and the
+#   candidates are removed.
 # - The previous live revision's images are kept, so a post-switch health
 #   failure rolls back to the previous live containers.
 set -euo pipefail

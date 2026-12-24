@@ -1,9 +1,8 @@
 /**
  * Shared primitives for the Partner Session Assistant (psa).
  *
- * Intentionally small in Phase 0. Domain enums and DTOs (legal carriers,
- * clause statuses, matrix levels, …) are added alongside the Prisma schema
- * in step 0.4 and the feature phases — see docs/spec/psa-mvp.md.
+ * Intentionally small, and not imported by the apps yet: the API takes its
+ * enums from Prisma and the web app declares the shapes it receives.
  */
 
 /** The three product roles (spec §3). */

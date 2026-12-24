@@ -5,8 +5,8 @@
  * Dependency-free: parses into a detached document (no scripts run on parse),
  * drops dangerous elements, unwraps unknown elements (keeping their text), and
  * strips every attribute — so no `on*` handlers, `href`, `src` or styles
- * survive. This guards the render path regardless of when server-side
- * sanitization on write (Watson W5) lands.
+ * survive. The API sanitizes on write too (html-sanitizer.ts);
+ * this guards the render path regardless of what is stored.
  */
 const ALLOWED = new Set([
   'P',
