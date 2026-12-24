@@ -753,6 +753,16 @@ a.link {
   color: var(--muted-ink);
 }
 
+.fold > summary {
+  cursor: pointer;
+  font-size: 0.9rem;
+  color: var(--ink-2);
+}
+
+.fold > textarea {
+  width: 100%;
+}
+
 .related {
   display: flex;
   flex-wrap: wrap;

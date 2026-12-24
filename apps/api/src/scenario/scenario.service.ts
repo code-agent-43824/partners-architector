@@ -147,6 +147,7 @@ export class ScenarioService {
       // `manual` (default) until AI drafting arrives in Phase 7.
       ...(text !== undefined ? { text } : {}),
       ...(dto.rationale !== undefined ? { rationale: dto.rationale } : {}),
+      ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
       // FR-5.7/5.8: structured shares (block №5) / meaning of shares (block №6).
       ...(dto.structuredData !== undefined
         ? { structuredData: dto.structuredData as Prisma.InputJsonValue }

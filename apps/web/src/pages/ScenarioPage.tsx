@@ -378,6 +378,7 @@ function ClauseCard({
   const [initial] = useState(() => ({ ...clause, ...queue.draft(clause.id) }));
   const [text, setText] = useState(initial.text ?? '');
   const [rationale, setRationale] = useState(initial.rationale ?? '');
+  const [notes, setNotes] = useState(initial.notes ?? '');
   const [structuredData, setStructuredData] = useState<StructuredData>(
     initial.structuredData ?? {},
   );
@@ -389,6 +390,7 @@ function ClauseCard({
   function show(stored: Clause) {
     setText(stored.text ?? '');
     setRationale(stored.rationale ?? '');
+    setNotes(stored.notes ?? '');
     setStructuredData(stored.structuredData ?? {});
     setNaReason(stored.naReason ?? '');
   }
@@ -418,6 +420,11 @@ function ClauseCard({
   function editRationale(value: string) {
     setRationale(value);
     edit({ rationale: value });
+  }
+
+  function editNotes(value: string) {
+    setNotes(value);
+    edit({ notes: value });
   }
 
   function editStructuredData(patch: StructuredData) {
@@ -664,6 +671,21 @@ function ClauseCard({
             ) : null}
           </div>
         ) : null}
+
+        <details className="fold">
+          <summary>
+            {t('capture.notes')}
+            {notes.trim() ? <span className="muted"> · {t('capture.notesPresent')}</span> : null}
+          </summary>
+          <p className="muted">{t('capture.notesHint')}</p>
+          <textarea
+            aria-label={t('capture.notes')}
+            value={notes}
+            maxLength={10_000}
+            onChange={(event) => editNotes(event.target.value)}
+            rows={4}
+          />
+        </details>
 
         <div className="clause-foot">
           <label className="status-control">

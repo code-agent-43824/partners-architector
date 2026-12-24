@@ -47,6 +47,8 @@ export const updateClauseSchema = z
     naReason: z.string().trim().max(2000).optional(),
     text: z.string().max(50_000).nullable().optional(),
     rationale: z.string().max(10_000).nullable().optional(),
+    /** The architect's rough notes; they never reach the protocol. */
+    notes: z.string().max(10_000).nullable().optional(),
     structuredData: structuredDataSchema.optional(),
     /** The `updatedAt` of the block the change was made to; refused if it is no longer current. */
     expectedUpdatedAt: z.string().datetime().optional(),

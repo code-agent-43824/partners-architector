@@ -681,6 +681,15 @@ async function runApiAssertions(baseUrl, databaseUrl) {
   assert.equal(reworded.payload.signoffs[0].agreed, false);
   assert.equal(reworded.payload.signoffs[0].signedAt, null);
   assert.equal(reworded.payload.status, 'agreed');
+  // Rough notes keep the confirmations and stay out of the protocol.
+  await userA.put(`${clause1Path}/signoffs/${partners[0].id}`, { agreed: true });
+  const noted = await userA.patch(clause1Path, { notes: 'Черновик: спросить про долю.' });
+  assert.equal(noted.payload.notes, 'Черновик: спросить про долю.');
+  assert.equal(noted.payload.signoffs[0].agreed, true);
+  const withNotes = await userA.get(
+    `/partnerships/${partnershipId}/sessions/${sessionId}/agreement`,
+  );
+  assert.ok(!JSON.stringify(withNotes.payload).includes('спросить про долю'));
   await userA.patch(clause1Path, { text: updatedClause.payload.text });
 
   const savedVersion = await userA.post(

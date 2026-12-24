@@ -174,6 +174,11 @@ export function useResolveConflict(partnershipId: string, sessionId: string) {
         shownVersions.set(clauseId, current.updatedAt);
         return current;
       }
+      // Versions do not hold the notes, so the other tab's go below mine.
+      const notes = queue.draft(clauseId)?.notes;
+      if (notes !== undefined && current.notes && current.notes !== notes) {
+        queue.edit(clauseId, { notes: [notes, current.notes].filter(Boolean).join('\n\n') });
+      }
       // The other variant goes to the history before it is written over.
       await saveClauseVersion(partnershipId, sessionId, clauseId, t('conflict.versionNote'));
       shownVersions.set(clauseId, current.updatedAt);

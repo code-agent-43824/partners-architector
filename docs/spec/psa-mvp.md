@@ -110,6 +110,7 @@
 - `FR-4.3` Подтверждение партнёров: переключатель «согласен» по каждому партнёру с отметкой времени; блок полностью подтверждён, когда согласны все.
 - `FR-4.4` История версий формулировки (`clause_version`): каждое значимое изменение фиксируется с временем и опц. заметкой; просмотр и откат.
 - `FR-4.5` Источник текста: `вручную` / `черновик AI` / `AI + правка` (для аудита).
+- `FR-4.6` Черновые заметки архитектора в блоке: сохраняются автоматически, не попадают в протокол, экспорт и историю версий, не снимают подтверждения партнёров.
 
 ### 4.5. Калькулятор Грица (расчёт долей)
 **Часть метода, встроена в блок долей (вопрос № 5/№ 6). Подробный алгоритм — Приложение E.**
@@ -218,7 +219,7 @@ erDiagram
 - **partner** — участник. Поля: `partnership_id`, `full_name`, `role`, `contact`, `order_index`.
 - **session** — рабочая сессия. Поля: `partnership_id`, `kind` (initial|review), `title`, `status` (draft|in_progress|completed), `baseline_session_id` (nullable), `started_at`, `completed_at`, `next_review_at` (nullable).
 - **question** — шаблонный блок. Поля: `number`, `title`, `prompt`, `helper_questions` (jsonb[]), `category`, `is_sensitive` (bool), `applies_to` (jsonb, nullable=всегда), `order_index`, `question_set_version`.
-- **clause** — договорённость по блоку. Поля: `session_id`, `question_id`, `status` (not_started|in_progress|parked|agreed|disputed|not_applicable), `text`, `rationale`, `na_reason`, `source` (manual|ai_draft|ai_edited), `structured_data` (jsonb — для блока долей: итоговые доли и смысл долей).
+- **clause** — договорённость по блоку. Поля: `session_id`, `question_id`, `status` (not_started|in_progress|parked|agreed|disputed|not_applicable), `text`, `rationale`, `na_reason`, `notes`, `source` (manual|ai_draft|ai_edited), `structured_data` (jsonb — для блока долей: итоговые доли и смысл долей).
 - **clause_signoff** — подтверждение. Поля: `clause_id`, `partner_id`, `agreed` (bool), `signed_at`.
 - **clause_version** — история. Поля: `clause_id`, `text`, `rationale`, `status`, `edited_at`, `note`.
 - **share_calculation** — расчёт долей (калькулятор). Поля: `session_id`, `weights` (jsonb — оценки значимости капиталов по партнёрам и усреднённые W), `economic` (jsonb — сумма, срок, вклады и доли E), `human` (jsonb — оценки и доли H), `social` (jsonb — оценки и доли S), `result` (jsonb — итоговые доли по партнёрам), `is_finalized` (bool).

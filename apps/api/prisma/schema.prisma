@@ -340,6 +340,8 @@ model Clause {
   text           String?
   rationale      String?
   naReason       String?      @map("na_reason")
+  /// The architect's rough notes: never part of the protocol or a version.
+  notes          String?
   source         ClauseSource @default(manual)
   structuredData Json?        @map("structured_data")
   createdAt      DateTime     @default(now()) @map("created_at")

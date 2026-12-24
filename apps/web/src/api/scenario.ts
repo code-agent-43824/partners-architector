@@ -58,6 +58,8 @@ export interface Clause {
   text: string | null;
   rationale: string | null;
   naReason: string | null;
+  /** The architect's rough notes; never part of the protocol. */
+  notes: string | null;
   source: string;
   structuredData: StructuredData | null;
   createdAt: string;
@@ -81,6 +83,7 @@ export interface UpdateClauseInput {
   naReason?: string;
   text?: string | null;
   rationale?: string | null;
+  notes?: string | null;
   structuredData?: StructuredData;
   /** The `updatedAt` of the block the change was made to. */
   expectedUpdatedAt?: string;
