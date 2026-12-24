@@ -28,6 +28,8 @@ function useInvalidateSessions(partnershipId: string) {
   const qc = useQueryClient();
   return () => {
     void qc.invalidateQueries({ queryKey: sessionsKey(partnershipId) });
+    // Completing or reopening changes what the protocol is taken from.
+    qc.removeQueries({ queryKey: ['agreement', partnershipId], type: 'inactive' });
   };
 }
 

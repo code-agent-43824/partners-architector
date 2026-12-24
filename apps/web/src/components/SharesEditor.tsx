@@ -6,7 +6,7 @@ import { t } from '../i18n';
 import { parsePercent, percentOf, percentText, withPercent } from '../lib/shares';
 
 interface SharesEditorProps {
-  partners: Partner[];
+  partners: Pick<Partner, 'id' | 'fullName'>[];
   value: SharesData | undefined;
   onChange: (next: SharesData) => void;
 }

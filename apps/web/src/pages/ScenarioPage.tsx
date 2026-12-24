@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 
 import { apiErrorMessage, errorCode } from '../api/errors';
+import type { AgreementSection } from '../api/agreement';
 import type { Partner } from '../api/partners';
 import type { Clause, ClauseStatus, StructuredData, UpdateClauseInput } from '../api/scenario';
 import {
@@ -19,6 +20,7 @@ import { t, type TranslationKey } from '../i18n';
 import { isOpen, relatedClauses } from '../lib/relatedBlocks';
 import { useSaveState } from '../lib/saveQueue';
 import { SHARES_BLOCK } from '../lib/shares';
+import { useAgreement } from '../partnerships/agreementHooks';
 import {
   acceptNewerVersion,
   useClauses,
@@ -88,6 +90,8 @@ export function ScenarioPage() {
   const completed =
     useSessions(partnershipId).data?.find((s) => s.id === sessionId)?.status === 'completed';
   const reopen = useReopenSession(partnershipId);
+  // The partners may have changed since: a completed session shows its protocol's.
+  const protocol = useAgreement(partnershipId, sessionId, completed);
   // The focused block is in the address, so that a reload returns to it.
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedNumber = Number(searchParams.get('block'));
@@ -216,6 +220,7 @@ export function ScenarioPage() {
           {reopen.isError ? <span className="error">{apiErrorMessage(reopen.error)}</span> : null}
         </p>
       ) : null}
+      {protocol.isError ? <p className="error">{apiErrorMessage(protocol.error)}</p> : null}
       {attention.size > 0 ? (
         <p className="compat-banner">
           <span className="zone-chip zone-yellow" aria-hidden="true" />
@@ -322,6 +327,12 @@ export function ScenarioPage() {
               onSelect={select}
               partners={partners}
               partnersLoaded={partnersLoaded}
+              completed={completed}
+              protocolSection={
+                completed
+                  ? protocol.data?.sections.find((s) => s.number === selected.question.number)
+                  : undefined
+              }
               attention={attention.get(selected.question.number)}
               reactions={reactions.get(selected.question.number)}
               readOnly={archived || completed}
@@ -344,12 +355,39 @@ interface ClauseCardProps {
   onSelect: (clause: Clause) => void;
   partners: Partner[];
   partnersLoaded: boolean;
+  completed: boolean;
+  /** The block in the protocol of a completed session, once loaded. */
+  protocolSection?: AgreementSection;
   /** Compatibility-test zones mapped to this block (D9), red first. */
   attention?: AttentionZone[];
   /** What partners said about this question in the questionnaire (D10). */
   reactions?: QuestionnaireReaction[];
   /** The session is completed or the case archived. */
   readOnly: boolean;
+}
+
+/** The shares as the protocol of a completed session holds them. */
+function CompletedShares({ section }: { section: AgreementSection | undefined }) {
+  if (!section) {
+    return <p className="muted">{t('common.loading')}</p>;
+  }
+  const allocations = section.shares?.allocations ?? [];
+  if (allocations.length === 0) {
+    return null;
+  }
+  return (
+    <SharesEditor
+      partners={allocations.map((a, index) => ({ id: String(index), fullName: a.partnerName }))}
+      value={{
+        mode: 'manual',
+        allocations: allocations.map((a, index) => ({
+          partnerId: String(index),
+          percent: a.percent,
+        })),
+      }}
+      onChange={() => undefined}
+    />
+  );
 }
 
 type Dialog = { kind: 'na' } | { kind: 'restore'; versionId: string } | null;
@@ -362,6 +400,8 @@ function ClauseCard({
   onSelect,
   partners,
   partnersLoaded,
+  completed,
+  protocolSection,
   attention,
   reactions,
   readOnly,
@@ -485,8 +525,18 @@ function ClauseCard({
   const saveError = save.phase === 'error' ? save.error : update.isError ? update.error : undefined;
   const conflict = save.phase === 'error' && errorCode(save.error) === 'clause_changed';
   const saving = save.phase === 'saving' || update.isPending;
-  const allAgreed =
-    partners.length > 0 && partners.every((p) => signoffByPartner.get(p.id)?.agreed);
+  const confirmations = completed
+    ? (protocolSection?.signoffs ?? []).map((s, index) => ({
+        id: String(index),
+        fullName: s.partnerName,
+        agreed: s.agreed,
+      }))
+    : partners.map(({ id, fullName }) => ({
+        id,
+        fullName,
+        agreed: signoffByPartner.get(id)?.agreed ?? false,
+      }));
+  const allAgreed = confirmations.length > 0 && confirmations.every((c) => c.agreed);
 
   return (
     <div className="card clause">
@@ -627,7 +677,9 @@ function ClauseCard({
         </label>
 
         {clause.question.number === SHARES_BLOCK ? (
-          partnersLoaded ? (
+          completed ? (
+            <CompletedShares section={protocolSection} />
+          ) : partnersLoaded ? (
             <SharesEditor
               partners={partners}
               value={structuredData.shares}
@@ -644,14 +696,14 @@ function ClauseCard({
           />
         ) : null}
 
-        {partners.length > 0 ? (
+        {confirmations.length > 0 ? (
           <div className="signoffs">
             <span className="muted">{t('capture.signoffs')}:</span>
-            {partners.map((partner) => (
+            {confirmations.map((partner) => (
               <label key={partner.id} className="checkbox">
                 <input
                   type="checkbox"
-                  checked={signoffByPartner.get(partner.id)?.agreed ?? false}
+                  checked={partner.agreed}
                   disabled={signoff.isPending}
                   onChange={(event) => {
                     const agreed = event.target.checked;
@@ -666,7 +718,7 @@ function ClauseCard({
             {allAgreed ? (
               <span className="badge badge-agreed">{t('capture.confirmed')}</span>
             ) : null}
-            {clause.signoffs.some((s) => s.agreed) ? (
+            {!completed && clause.signoffs.some((s) => s.agreed) ? (
               <span className="muted">{t('capture.signoffsHint')}</span>
             ) : null}
           </div>
