@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-06-22
 - **Decider:** Repository owner (Kirill Mescheryakov)
+- **Amended 2026-12-13:** the manual-deploy constraint below no longer holds; a push to `main` deploys (`CLAUDE.md`, Settled decisions).
 
 ## Context
 

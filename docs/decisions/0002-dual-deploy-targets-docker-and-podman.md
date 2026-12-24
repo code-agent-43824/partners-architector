@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-06-23
 - **Decider:** Repository owner (Kirill Mescheryakov)
+- **Amended 2026-12-13:** production is deployed by CI, not manually, and the Oracle host runs plain Podman containers, not the Quadlet units (`deploy/README.md`). Both targets stay supported.
 
 ## Context
 

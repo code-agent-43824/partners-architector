@@ -13,7 +13,7 @@
 
 Из checkout'а `main` на хосте:
 
-1. **Секреты** — создать `/etc/partners-architector/psa.env` (режим `600`, не в репозитории) с переменными из [`../.env.example`](../.env.example): `POSTGRES_USER=psa`, `POSTGRES_PASSWORD=…`, `POSTGRES_DB=psa`, `DATABASE_URL=postgresql://psa:…@db:5432/psa`, `AUTH_JWT_SECRET=…`, `AUTH_COOKIE_SECURE=true` (за TLS) и при необходимости `AUTH_ADMIN_EMAIL` / `AUTH_ADMIN_PASSWORD`.
+1. **Секреты** — создать `/etc/partners-architector/psa.env` (режим `600`, не в репозитории) с переменными из [`../.env.example`](../.env.example): `POSTGRES_USER=psa`, `POSTGRES_PASSWORD=…`, `POSTGRES_DB=psa`, `DATABASE_URL=postgresql://psa:…@db:5432/psa`, `AUTH_JWT_SECRET=…`, `AUTH_COOKIE_SECURE=true` (за TLS) `AUTH_REGISTRATION_CODE=…` (на публичном хосте обязательно: без него регистрация открыта всем) и при необходимости `AUTH_ADMIN_EMAIL` / `AUTH_ADMIN_PASSWORD`. Как завести архитектора — в [../README.md](../README.md), раздел «Учётные записи».
 2. **Собрать образы** (контекст сборки — корень репозитория):
    ```sh
    podman build -f apps/api/Dockerfile -t localhost/psa-api:latest .

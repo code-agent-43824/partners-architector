@@ -21,15 +21,18 @@
 
 ## Автодеплой на хост Oracle
 
-На каждый push в `main` без `[skip ci]` CI собирает образы с тегом-ревизией, копирует их на хост и запускает скрипт. Скрипт:
+На каждый push в `main` без `[skip ci]` CI прогоняет проверки (job `check` и `e2e`); если обе прошли, собирает образы с тегом-ревизией, копирует их на хост и запускает скрипт. Скрипт:
 
 1. снимает `pg_dump` в `/opt/partners-architector/backups` (с `.sha256`);
 2. загружает образы и проверяет, что оба тега на месте;
 3. поднимает кандидатов `psa-api-<sha>` и `psa-web-<sha>` на временной сети `psa-deploy` против живой базы (веб-кандидат — на `127.0.0.1:8081`) и проверяет `/api/health` и `/api/health/db`;
-4. только после этого заменяет живые `psa-api` и `psa-web` (веб — на `127.0.0.1:8080`) и проверяет здоровье;
-5. пишет манифест в `/opt/partners-architector/operations/deploy-<sha>.json`.
+4. только после этого заменяет живые `psa-api` и `psa-web` (веб — на `127.0.0.1:8080`, оба только в сети `psa-net`) и проверяет здоровье; пока контейнеры меняются, сайт отвечает 502;
+5. убирает кандидатов, временную сеть и образы старше предыдущей ревизии;
+6. пишет манифест в `/opt/partners-architector/operations/deploy-<sha>.json`.
 
-`psa-db` скрипт не пересоздаёт. Переменные окружения API на хосте — `/etc/partners-architector/psa-api.env`. `KEEP_CANDIDATES=1` оставляет упавших кандидатов для разбора. Известные расхождения скрипта с прежней ручной схемой — в `docs/JOURNAL.md` (2026-12-13).
+Если сбой случился до шага 4, живые контейнеры не тронуты. Если здоровье не подтвердилось после замены, скрипт сам возвращает предыдущую ревизию и завершается с кодом 73; миграции базы при этом не откатываются. Сообщение `manual intervention required` в логе значит, что не поднялась и она.
+
+`psa-db` скрипт не пересоздаёт. Переменные окружения API на хосте — `/etc/partners-architector/psa-api.env`. `KEEP_CANDIDATES=1` оставляет упавших кандидатов для разбора.
 
 ## Резервные копии базы на Oracle
 
@@ -40,6 +43,8 @@
 - Расписание: `/etc/cron.d/partners-architector-db-backup`, ежедневно в 02:17 UTC.
 - Формат: `pg_dump --format=custom --no-owner --no-acl` из живого контейнера `psa-db`, атомарно записывается как `psa-YYYYMMDDTHHMMSSZ.dump` вместе с `.sha256`.
 - Хранение: файлы старше 14 дней скрипт удаляет.
+
+В тот же каталог перед каждым деплоем кладёт копию `deploy-from-images.sh`. Её `.sha256` содержит только сумму, без имени файла, поэтому `sha256sum -c` напрямую для неё не работает; команда ниже подходит для обоих видов.
 
 Резервные копии — операционные артефакты: не коммитить, не класть в архивы релизов, не вставлять в чаты. Скрипт сам читает имя базы и пользователя из запущенного `psa-db` и не печатает пароли и `DATABASE_URL`.
 
@@ -52,7 +57,7 @@ BACKUP_DIR=/opt/partners-architector/backups
 BACKUP=$(find "$BACKUP_DIR" -maxdepth 1 -type f -name 'psa-*.dump' -printf '%T@ %f\n' | sort -n | tail -1 | awk '{print $2}')
 
 cd "$BACKUP_DIR"
-sha256sum -c "$BACKUP.sha256"
+echo "$(awk '{print $1}' "$BACKUP.sha256")  $BACKUP" | sha256sum -c -
 
 TEST="psa-restore-test-$(date -u +%Y%m%d%H%M%S)"
 RESTORE_PASSWORD="$(openssl rand -hex 24)"
@@ -104,6 +109,35 @@ journalctl -t partners-architector-health -n 50 --no-pager
 systemctl is-active crond
 ```
 
+## Учётные записи
+
+Экранов регистрации и управления пользователями в интерфейсе нет, есть только API (`apps/api/src/auth`, `apps/api/src/accounts`). Свой пароль пользователь меняет сам на странице профиля. Не оставлять пароли в истории команд и чатах.
+
+Администратор создаётся при старте API из `AUTH_ADMIN_EMAIL` / `AUTH_ADMIN_PASSWORD`, если ни одного администратора ещё нет. Архитектор — через регистрацию; `registrationCode` нужен, только если задан `AUTH_REGISTRATION_CODE`:
+
+```sh
+BASE=https://<host>/api
+curl -sS -X POST "$BASE/auth/register" -H 'Content-Type: application/json' \
+  -d '{"email":"…","password":"…","displayName":"…","registrationCode":"…"}'
+```
+
+Список архитекторов, блокировка и сброс пароля — под администратором:
+
+```sh
+curl -sS -c jar -X POST "$BASE/auth/login" -H 'Content-Type: application/json' \
+  -d '{"email":"…","password":"…"}'
+CSRF=$(awk '$6 == "psa_csrf" {print $7}' jar)
+
+curl -sS -b jar "$BASE/accounts"
+curl -sS -b jar -X PATCH "$BASE/accounts/<id>/status" -H "X-CSRF-Token: $CSRF" \
+  -H 'Content-Type: application/json' -d '{"status":"blocked"}'   # вернуть — "active"
+curl -sS -b jar -X PATCH "$BASE/accounts/<id>/password" -H "X-CSRF-Token: $CSRF" \
+  -H 'Content-Type: application/json' -d '{"password":"…"}'       # завершает все сессии пользователя
+rm jar
+```
+
+Свою учётную запись администратор заблокировать не может. Вход и регистрация ограничены 5 запросами в минуту с одного адреса.
+
 ## Развёртывание через Docker Compose
 
 Из корня репозитория, с `COMPOSE="docker compose --env-file deploy/.env -f deploy/docker-compose.yml"`:
@@ -116,7 +150,7 @@ systemctl is-active crond
    - Необязательно `AUTH_ADMIN_EMAIL` / `AUTH_ADMIN_PASSWORD` — для создания администратора при первом запуске.
 2. `$COMPOSE up -d --build` — собирает и запускает db, api (сам применяет миграции), web.
 3. `$COMPOSE exec api pnpm --filter @psa/api db:seed` — загрузить 30 блоков и справочник носителей (идемпотентно; один раз).
-4. Открыть `http://<host>:${WEB_PORT:-8080}` — зарегистрироваться или войти архитектором.
+4. Завести архитектора (см. «Учётные записи») и открыть `http://<host>:${WEB_PORT:-8080}`.
 5. `$COMPOSE logs -f api` / `$COMPOSE ps` — проверить состояние; `$COMPOSE down` — остановить (`down -v` удаляет и том с базой).
 
 Где есть Docker/Podman Compose или Podman, кроме обычных проверок стоит прогнать `pnpm test:e2e`: он создаёт одноразовую базу, накатывает миграции и сид, запускает API, проверяет ключевой путь и всё убирает за собой. CI запускает его на каждый push, и без него деплой не начинается.
@@ -127,4 +161,5 @@ systemctl is-active crond
 - **Логи Podman на Oracle:** при пересоздании контейнеров не оставлять драйвер логов `journald` — `conmon` пишет stderr контейнера с приоритетом 3, и обычные сообщения PostgreSQL, nginx и Prisma при старте попадают в `journalctl -p err..alert` при здоровом стеке. Использовать файловые логи, например `--log-driver=k8s-file --log-opt max-size=10mb`, сохраняя имена контейнеров, порты, тома, политику перезапуска и маршрутизацию Caddy; убедиться, что `podman logs <container>` работает. Не пересоздавать контейнер только ради чистоты журнала.
 - **Проверки после пересоздания на Oracle:** `podman ps`, локальные проверки здоровья, публичные HTTPS-адреса, редирект HTTP→HTTPS и `journalctl -b -p err..alert`.
 - **Сети с перехватом TLS:** если сборка идёт через прокси, перехватывающий TLS, загрузкам пакетов внутри контейнера нужен его CA — передать через `NODE_EXTRA_CA_CERTS` при сборке. Не коммитить.
+- **Caddy на Oracle:** после ручной замены бинарника выполнить на нём `restorecon` до перезапуска, а после старта проверить `ps -eZ | grep caddy`: контекст должен быть `unconfined_service_t`. Иначе SELinux не даёт Caddy подключаться к приложению, и сайт отвечает 502 (`docs/JOURNAL.md`, 2026-12-23).
 - **Секреты** не попадают в репозиторий; только в `deploy/.env` (в git не попадает).

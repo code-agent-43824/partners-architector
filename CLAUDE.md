@@ -57,7 +57,7 @@ TLS-intercepting proxy an image build needs the proxy CA via `NODE_EXTRA_CA_CERT
   first, or the code goes unchecked and undeployed.
 - Manual work on the server is done only by the agent that holds its keys. Claude cloud sessions
   hold none and do not touch the server. The last recorded holder of that role is
-  Vladislav/OpenClaw (2026-11-28).
+  Vladislav/OpenClaw (2026-12-23).
 - `deploy/ops/deploy-from-images.sh` is the repository copy; the server runs the copy installed at
   `/usr/local/bin/`. A change to the repository copy takes effect only once the key holder installs it.
 - After a deploy, verify: the `deploy-production` job log (not just its badge) and
@@ -82,6 +82,8 @@ git SHA it was built from: images are tagged `localhost/psa-api:<sha>` and `loca
   and the base seed has to be rerun on the server.
 - `apps/api/Dockerfile` installs Chromium with a pinned `playwright-core@<version>`; it must equal the
   `playwright-core` version in `apps/api/package.json`.
+- `client_max_body_size` in `apps/web/nginx.conf` must stay above `MAX_TEST_IMPORT_BYTES` in the API, or
+  nginx rejects a test report before the API sees it.
 - `db:seed:demo` (`apps/api/src/seed/demo.run.ts`) recreates the demo case and sets the demo
   account's password and role. Never point it at a real account; on production the demo case
   belongs to the administrator and must not be reset with this CLI.
