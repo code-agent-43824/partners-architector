@@ -211,7 +211,7 @@ export function ScenarioPage() {
         <Link className="link" to={`/partnerships/${partnershipId}/compatibility`}>
           {t('diverge.openLink')}
         </Link>
-        {pesp?.score !== undefined || reactions.size > 0 ? (
+        {pesp?.score !== undefined || attention.size > 0 || reactions.size > 0 ? (
           <button
             type="button"
             className="link"
@@ -227,7 +227,7 @@ export function ScenarioPage() {
         <p className="muted progress">
           {t('scenario.agreedOf')}: {agreed} / {total} · {t('scenario.heavyOpen')}: {heavyOpen} ·{' '}
           {t('scenario.disputedParked')}: {disputedParked}
-          {attention.size > 0 ? (
+          {showPrivate && attention.size > 0 ? (
             <span title={t('compat.adaptedBanner')}>
               {' '}
               · {t('compat.adaptedCount')}: {attention.size}
@@ -287,7 +287,7 @@ export function ScenarioPage() {
                     ) : null}
                     {(() => {
                       const zone = worstZone(attention.get(clause.question.number));
-                      return zone ? (
+                      return showPrivate && zone ? (
                         <span
                           className={`toc-zone zone-chip zone-${zone}`}
                           title={t('compat.tocZoneTitle')}
