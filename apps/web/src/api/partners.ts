@@ -44,6 +44,19 @@ export function updatePartner(
   });
 }
 
+/** What is deleted together with a partner and cannot be brought back. */
+export interface RemovalImpact {
+  answers: number;
+  confirmations: number;
+  shares: number[];
+}
+
+export function getRemovalImpact(partnershipId: string, partnerId: string): Promise<RemovalImpact> {
+  return apiFetch<RemovalImpact>(
+    `/partnerships/${partnershipId}/partners/${partnerId}/removal-impact`,
+  );
+}
+
 export function removePartner(partnershipId: string, partnerId: string): Promise<void> {
   return apiFetch<void>(`/partnerships/${partnershipId}/partners/${partnerId}`, {
     method: 'DELETE',

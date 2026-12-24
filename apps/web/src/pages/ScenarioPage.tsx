@@ -93,7 +93,7 @@ export function ScenarioPage() {
   // The partners look at this screen too: what is personal shows only on request.
   const [showPrivate, setShowPrivate] = useState(false);
   // The partners may have changed since: a completed session shows its protocol's.
-  const protocol = useAgreement(partnershipId, sessionId, completed);
+  const protocol = useAgreement(partnershipId, sessionId, { enabled: completed });
   // The focused block is in the address, so that a reload returns to it.
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedNumber = Number(searchParams.get('block'));

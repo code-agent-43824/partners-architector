@@ -21,6 +21,7 @@ function makePrisma() {
     partnership: { findUnique: vi.fn() },
     session: { findUnique: vi.fn(), findUniqueOrThrow: vi.fn() },
     sessionProtocol: { findUnique: vi.fn().mockResolvedValue(null), upsert: vi.fn() },
+    earlierProtocol: { findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn() },
     partner: { findMany: vi.fn() },
     clause: { findMany: vi.fn() },
   };
@@ -158,6 +159,28 @@ describe('AgreementService', () => {
 
     grant('someone-else', SessionStatus.completed);
     await expect(service.assemble(architect, PID, SID)).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('serves a chosen snapshot of that session only, whatever its status', async () => {
+    const document = { partnershipName: 'Первое завершение' };
+    grant(architect.id, SessionStatus.in_progress);
+    prisma.earlierProtocol.findFirst.mockResolvedValue({ document });
+    await expect(service.assemble(architect, PID, SID, 'old')).resolves.toEqual(document);
+    expect(prisma.earlierProtocol.findFirst).toHaveBeenCalledWith({
+      where: { id: 'old', sessionId: SID },
+    });
+
+    prisma.earlierProtocol.findFirst.mockResolvedValue(null);
+    await expect(service.assemble(architect, PID, SID, 'other')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    grant('someone-else', SessionStatus.in_progress);
+    await expect(service.assemble(architect, PID, SID, 'old')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    await expect(service.listSnapshots(architect, PID, SID)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
   });
 
   it('assembles from the current data without a snapshot or after reopening', async () => {

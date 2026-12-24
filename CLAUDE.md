@@ -95,9 +95,12 @@ git SHA it was built from: images are tagged `localhost/psa-api:<sha>` and `loca
   filter masks it in logs (`redactPath`), and so does the access log format in `apps/web/nginx.conf`;
   any new logging of request paths must do the same.
 - The protocol of a completed session is served from the snapshot in `session_protocol`, stored on
-  completion. Old snapshots keep the shape they were stored with, so a new field in
+  completion; completing again moves the previous one to `earlier_protocol`. Old snapshots keep the shape they were stored with, so a new field in
   `AgreementDocument` must be optional for every reader. Sessions completed before the table existed
   have no snapshot and are assembled from the current data.
+- Anything that changes a block goes through `ScenarioService.inOpenSession`: it writes to the session's
+  row, and that is what a simultaneous completion collides with. A change made past it can be accepted
+  and yet be missing from the stored protocol.
 - The principles in the protocol come from a code constant (`apps/api/src/seed/principles.ts`), not
   from the database.
 

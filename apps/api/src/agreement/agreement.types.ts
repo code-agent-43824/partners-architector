@@ -60,3 +60,9 @@ export interface AgreementDocument {
   principles: Principle[];
   sections: AgreementSection[];
 }
+
+/** A stored protocol of a completed session. */
+export interface AgreementSnapshot {
+  id: string;
+  completedAt: Date;
+}

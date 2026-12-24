@@ -1117,6 +1117,14 @@ a.link {
   color: var(--accent-strong);
 }
 
+.protocol-version {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.55rem;
+  max-width: 860px;
+  margin: 0 auto 1rem;
+}
+
 .export-note {
   max-width: 860px;
   margin: -0.4rem auto 1.1rem;

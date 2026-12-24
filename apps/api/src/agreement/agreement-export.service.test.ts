@@ -48,7 +48,7 @@ describe('AgreementExportService', () => {
 
   it('exports PDF via the renderer and logs an export_record', async () => {
     const file = await service.exportPdf(architect, 'p-1', 's-1');
-    expect(assemble).toHaveBeenCalledWith(architect, 'p-1', 's-1');
+    expect(assemble).toHaveBeenCalledWith(architect, 'p-1', 's-1', undefined);
     expect(renderPdf).toHaveBeenCalledOnce();
     expect(file.contentType).toBe('application/pdf');
     expect(file.filename).toMatch(/^session-protocol-\d{4}-\d{2}-\d{2}\.pdf$/);

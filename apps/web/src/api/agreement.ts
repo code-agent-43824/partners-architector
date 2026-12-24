@@ -61,8 +61,34 @@ export interface AgreementDocument {
   sections: AgreementSection[];
 }
 
-export function getAgreement(partnershipId: string, sessionId: string): Promise<AgreementDocument> {
-  return apiFetch<AgreementDocument>(
-    `/partnerships/${partnershipId}/sessions/${sessionId}/agreement`,
-  );
+/** The protocol stored when a session was completed. */
+export interface AgreementSnapshot {
+  id: string;
+  completedAt: string;
+}
+
+/** The address of the protocol, or of a part of it; `snapshotId` picks a stored one. */
+export function agreementPath(
+  partnershipId: string,
+  sessionId: string,
+  part = '',
+  snapshotId?: string,
+): string {
+  const query = snapshotId ? `?snapshot=${encodeURIComponent(snapshotId)}` : '';
+  return `/partnerships/${partnershipId}/sessions/${sessionId}/agreement${part}${query}`;
+}
+
+export function getAgreement(
+  partnershipId: string,
+  sessionId: string,
+  snapshotId?: string,
+): Promise<AgreementDocument> {
+  return apiFetch<AgreementDocument>(agreementPath(partnershipId, sessionId, '', snapshotId));
+}
+
+export function listSnapshots(
+  partnershipId: string,
+  sessionId: string,
+): Promise<AgreementSnapshot[]> {
+  return apiFetch<AgreementSnapshot[]>(agreementPath(partnershipId, sessionId, '/snapshots'));
 }

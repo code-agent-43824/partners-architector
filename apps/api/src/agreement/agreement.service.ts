@@ -10,6 +10,7 @@ import type {
   AgreementMeaning,
   AgreementSection,
   AgreementShares,
+  AgreementSnapshot,
 } from './agreement.types';
 
 /** Methodology blocks that carry structured data (spec §4.5). */
@@ -65,7 +66,8 @@ function readMeaning(data: unknown): AgreementMeaning | null {
  * to PDF/DOCX server-side (D4). Scoped through the partnership owner (SEC-5).
  *
  * The protocol of a completed session is the snapshot stored on completion, so
- * later changes to the partners do not rewrite it. Stored snapshots are served
+ * later changes to the partners do not rewrite it. Completing again keeps the
+ * earlier snapshots, which can be read by their id. Stored snapshots are served
  * as they are: a new field in AgreementDocument has to be optional for them.
  */
 @Injectable()
@@ -76,7 +78,54 @@ export class AgreementService {
     user: AuthUser,
     partnershipId: string,
     sessionId: string,
+    snapshotId?: string,
   ): Promise<AgreementDocument> {
+    const status = await this.getSessionStatus(user, partnershipId, sessionId);
+    if (snapshotId !== undefined) {
+      const stored =
+        snapshotId === sessionId
+          ? await this.prisma.sessionProtocol.findUnique({ where: { sessionId } })
+          : await this.prisma.earlierProtocol.findFirst({ where: { id: snapshotId, sessionId } });
+      if (!stored) {
+        throw new NotFoundException('Snapshot not found');
+      }
+      return stored.document as unknown as AgreementDocument;
+    }
+    if (status === SessionStatus.completed) {
+      const stored = await this.prisma.sessionProtocol.findUnique({ where: { sessionId } });
+      if (stored) {
+        return stored.document as unknown as AgreementDocument;
+      }
+      // Completed before snapshots were kept: assembled from the current data.
+    }
+    return this.build(this.prisma, sessionId);
+  }
+
+  /** The stored protocols of a session, newest first. */
+  async listSnapshots(
+    user: AuthUser,
+    partnershipId: string,
+    sessionId: string,
+  ): Promise<AgreementSnapshot[]> {
+    await this.getSessionStatus(user, partnershipId, sessionId);
+    const newest = await this.prisma.sessionProtocol.findUnique({
+      where: { sessionId },
+      select: { updatedAt: true },
+    });
+    const earlier = await this.prisma.earlierProtocol.findMany({
+      where: { sessionId },
+      orderBy: { completedAt: 'desc' },
+      select: { id: true, completedAt: true },
+    });
+    // The newest one is keyed by its session, so that is its id.
+    return newest ? [{ id: sessionId, completedAt: newest.updatedAt }, ...earlier] : earlier;
+  }
+
+  private async getSessionStatus(
+    user: AuthUser,
+    partnershipId: string,
+    sessionId: string,
+  ): Promise<SessionStatus> {
     const partnership = await this.prisma.partnership.findUnique({
       where: { id: partnershipId },
       select: { ownerAccountId: true },
@@ -93,19 +142,25 @@ export class AgreementService {
     if (!session || session.partnershipId !== partnershipId) {
       throw new NotFoundException('Session not found');
     }
-    if (session.status === SessionStatus.completed) {
-      const stored = await this.prisma.sessionProtocol.findUnique({ where: { sessionId } });
-      if (stored) {
-        return stored.document as unknown as AgreementDocument;
-      }
-      // Completed before snapshots were kept: assembled from the current data.
-    }
-    return this.build(this.prisma, sessionId);
+    return session.status;
   }
 
-  /** Stores the protocol of a session being completed, within that transaction. */
+  /**
+   * Stores the protocol of a session being completed, within that transaction.
+   * The previous completion's protocol moves to the earlier ones.
+   */
   async saveSnapshot(tx: Prisma.TransactionClient, sessionId: string): Promise<void> {
     const document = (await this.build(tx, sessionId)) as unknown as Prisma.InputJsonValue;
+    const previous = await tx.sessionProtocol.findUnique({ where: { sessionId } });
+    if (previous) {
+      await tx.earlierProtocol.create({
+        data: {
+          sessionId,
+          document: previous.document as Prisma.InputJsonValue,
+          completedAt: previous.updatedAt,
+        },
+      });
+    }
     await tx.sessionProtocol.upsert({
       where: { sessionId },
       create: { sessionId, document },

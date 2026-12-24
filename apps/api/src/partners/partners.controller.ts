@@ -67,6 +67,15 @@ export class PartnersController {
     return this.partners.update(user, partnershipId, partnerId, dto);
   }
 
+  @Get(':partnerId/removal-impact')
+  removalImpact(
+    @CurrentUser() user: AuthUser,
+    @Param('partnershipId') partnershipId: string,
+    @Param('partnerId') partnerId: string,
+  ) {
+    return this.partners.removalImpact(user, partnershipId, partnerId);
+  }
+
   @Delete(':partnerId')
   @HttpCode(204)
   async remove(

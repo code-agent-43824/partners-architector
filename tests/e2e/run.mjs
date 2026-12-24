@@ -470,6 +470,9 @@ async function checkCompletedProtocol(client, databaseUrl) {
   assert.deepEqual(await protocol(), completed, 'reordering the partners');
   await client.post(`${path}/partners`, { fullName: 'Глеб' }, 201);
   assert.deepEqual(await protocol(), completed, 'adding a partner');
+  // What goes with a partner is known before the removal.
+  const loss = async (id) => (await client.get(`${path}/partners/${id}/removal-impact`)).payload;
+  assert.deepEqual(await loss(partners[2].id), { answers: 0, confirmations: 1, shares: [30] });
   await client.delete(`${path}/partners/${partners[2].id}`);
   assert.deepEqual(await protocol(), completed, 'removing a partner');
 
@@ -490,6 +493,24 @@ async function checkCompletedProtocol(client, databaseUrl) {
   const again = await protocol();
   assert.deepEqual(again.participants, reopened.participants);
   assert.deepEqual(again.sections, reopened.sections);
+
+  // Every completion keeps its protocol; the newest is the default.
+  const snapshots = (await client.get(`${sessionPath}/agreement/snapshots`)).payload;
+  assert.equal(snapshots.length, 2);
+  const [newest, first] = snapshots;
+  assert.ok(newest.completedAt > first.completedAt);
+  const stored = async (id) =>
+    (await client.get(`${sessionPath}/agreement?snapshot=${id}`)).payload;
+  assert.deepEqual(await stored(newest.id), again);
+  assert.deepEqual(await stored(first.id), completed, 'the first protocol is as it was');
+  const exported = await client.get(`${sessionPath}/agreement/export/docx?snapshot=${first.id}`);
+  assert.equal(exported.response.status, 200);
+  await client.get(`${sessionPath}/agreement?snapshot=${partners[0].id}`, 404);
+  await client.get(`${sessionPath}/agreement?snapshot=wrong`, 400);
+  await client.post(`${sessionPath}/reopen`);
+  assert.deepEqual(await stored(newest.id), again, 'readable in a session back at work');
+  assert.equal((await protocol()).sessionStatus, 'in_progress');
+  await client.post(`${sessionPath}/complete`);
 
   // Completed before snapshots existed: assembled from the current data, as it was.
   await withDatabase(databaseUrl, (prisma) =>

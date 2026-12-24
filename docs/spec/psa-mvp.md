@@ -234,7 +234,8 @@ erDiagram
 - **audio_recording / transcript_segment** — аудио и расшифровки.
 - **kb_document / kb_chunk** — база знаний; `kb_chunk.embedding` — `vector` (pgvector).
 - **ai_job** — фоновая задача. Поля: `type` (transcribe|draft|rephrase|consistency|embed|search), `status` (queued|running|done|error), `input_ref` (jsonb), `output` (jsonb/text), `error`, `finished_at`.
-- **session_protocol** — снимок протокола завершённой сессии. Поля: `session_id` (ключ), `document` (jsonb).
+- **session_protocol** — снимок протокола последнего завершения сессии. Поля: `session_id` (ключ), `document` (jsonb).
+- **earlier_protocol** — снимки прежних завершений той же сессии. Поля: `session_id`, `document` (jsonb), `completed_at`.
 - **export_record** — факт экспорта. Поля: `session_id`, `kind` (agreement|legalization), `format`, `file_path`, `created_at`.
 - **settings** — настройки экземпляра: `locale`, `ai_enabled`, `inference_base_url`, `llm_model`, `asr_model`, `embed_model`.
 

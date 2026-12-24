@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
   addPartner,
+  getRemovalImpact,
   listPartners,
   type PartnerInput,
   removePartner,
@@ -39,6 +40,16 @@ export function useUpdatePartner(partnershipId: string) {
     mutationFn: (args: { partnerId: string; body: PartnerInput }) =>
       updatePartner(partnershipId, args.partnerId, args.body),
     onSuccess: invalidate,
+  });
+}
+
+/** Asked anew each time: partners go on answering while the page is open. */
+export function useRemovalImpact(partnershipId: string, partnerId: string) {
+  return useQuery({
+    queryKey: ['removal-impact', partnershipId, partnerId],
+    queryFn: () => getRemovalImpact(partnershipId, partnerId),
+    gcTime: 0,
+    staleTime: 0,
   });
 }
 

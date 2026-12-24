@@ -6,6 +6,7 @@ import { t } from '../i18n';
 import {
   useAddPartner,
   usePartners,
+  useRemovalImpact,
   useRemovePartner,
   useReorderPartners,
   useUpdatePartner,
@@ -23,7 +24,7 @@ export function PartnersSection({ partnershipId }: { partnershipId: string }) {
   const list = usePartners(partnershipId);
   const invites = useQuestionnaireSummary(partnershipId);
   const add = useAddPartner(partnershipId);
-  const remove = useRemovePartner(partnershipId);
+  const [removing, setRemoving] = useState<Partner | null>(null);
   const reorder = useReorderPartners(partnershipId);
 
   const [fullName, setFullName] = useState('');
@@ -83,14 +84,17 @@ export function PartnersSection({ partnershipId }: { partnershipId: string }) {
             reordering={reorder.isPending}
             onMoveUp={() => move(index, -1)}
             onMoveDown={() => move(index, 1)}
-            onRemove={() => {
-              if (window.confirm(t('partners.removeConfirm'))) {
-                remove.mutate(partner.id);
-              }
-            }}
+            onRemove={() => setRemoving(partner)}
           />
         ))}
       </ul>
+      {removing ? (
+        <RemovePartnerDialog
+          partnershipId={partnershipId}
+          partner={removing}
+          onClose={() => setRemoving(null)}
+        />
+      ) : null}
 
       <form className="card" onSubmit={onAdd}>
         <h3>{t('partners.add')}</h3>
@@ -129,6 +133,54 @@ export function PartnersSection({ partnershipId }: { partnershipId: string }) {
         {add.isError ? <p className="error">{apiErrorMessage(add.error)}</p> : null}
       </form>
     </section>
+  );
+}
+
+/** Names what is deleted with the partner; with nothing to lose, just asks. */
+function RemovePartnerDialog({
+  partnershipId,
+  partner,
+  onClose,
+}: {
+  partnershipId: string;
+  partner: Partner;
+  onClose: () => void;
+}) {
+  const impact = useRemovalImpact(partnershipId, partner.id);
+  const remove = useRemovePartner(partnershipId);
+  const error = impact.error ?? remove.error;
+  const { answers = 0, confirmations = 0, shares = [] } = impact.data ?? {};
+  const losses = [
+    answers > 0 ? `${t('partners.lostAnswers')}: ${answers}` : null,
+    confirmations > 0 ? `${t('partners.lostConfirmations')}: ${confirmations}` : null,
+    shares.length > 0
+      ? `${t('partners.lostShare')}: ${shares.map((percent) => `${percent}%`).join(', ')}`
+      : null,
+  ].filter((loss) => loss !== null);
+  return (
+    <ConfirmDialog
+      title={t('partners.removeConfirm')}
+      message={partner.fullName}
+      confirmLabel={t('partners.remove')}
+      danger
+      busy={!impact.data || impact.isFetching || remove.isPending}
+      onCancel={onClose}
+      onConfirm={() => remove.mutate(partner.id, { onSuccess: onClose })}
+    >
+      {impact.isFetching ? <p className="muted">{t('common.loading')}</p> : null}
+      {losses.length > 0 ? (
+        <div className="warn-text">
+          <p>{t('partners.lost')}</p>
+          <ul>
+            {losses.map((loss) => (
+              <li key={loss}>{loss}</li>
+            ))}
+          </ul>
+          <p>{t('partners.lostLink')}</p>
+        </div>
+      ) : null}
+      {error ? <p className="error">{apiErrorMessage(error)}</p> : null}
+    </ConfirmDialog>
   );
 }
 

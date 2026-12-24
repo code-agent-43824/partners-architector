@@ -35,8 +35,13 @@ export class AgreementExportService {
     return `session-protocol-${date}.${format}`;
   }
 
-  async exportPdf(user: AuthUser, partnershipId: string, sessionId: string): Promise<ExportedFile> {
-    const doc = await this.agreement.assemble(user, partnershipId, sessionId);
+  async exportPdf(
+    user: AuthUser,
+    partnershipId: string,
+    sessionId: string,
+    snapshotId?: string,
+  ): Promise<ExportedFile> {
+    const doc = await this.agreement.assemble(user, partnershipId, sessionId, snapshotId);
     const buffer = await this.pdfRenderer.renderPdf(renderAgreementHtml(doc));
     const filename = this.filename(ExportFormat.pdf);
     await this.record(sessionId, ExportFormat.pdf, filename);
@@ -47,8 +52,9 @@ export class AgreementExportService {
     user: AuthUser,
     partnershipId: string,
     sessionId: string,
+    snapshotId?: string,
   ): Promise<ExportedFile> {
-    const doc = await this.agreement.assemble(user, partnershipId, sessionId);
+    const doc = await this.agreement.assemble(user, partnershipId, sessionId, snapshotId);
     const buffer = await agreementDocxBuffer(doc);
     const filename = this.filename(ExportFormat.docx);
     await this.record(sessionId, ExportFormat.docx, filename);

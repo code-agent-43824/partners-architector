@@ -293,6 +293,7 @@ model Session {
   findings         ConsistencyFinding[]
   exports          ExportRecord[]
   protocol         SessionProtocol?
+  earlierProtocols EarlierProtocol[]
 
   @@index([partnershipId])
   @@map("session")
@@ -309,6 +310,20 @@ model SessionProtocol {
   session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
   @@map("session_protocol")
+}
+
+/// The protocols of a session's earlier completions; the newest is SessionProtocol.
+model EarlierProtocol {
+  id          String   @id @default(uuid()) @db.Uuid
+  sessionId   String   @map("session_id") @db.Uuid
+  document    Json
+  completedAt DateTime @map("completed_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@map("earlier_protocol")
 }
 
 model Question {
