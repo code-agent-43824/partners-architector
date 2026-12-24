@@ -25,8 +25,9 @@ export function relatedNumbers(question: QuestionText): number[] {
 
 const REFERENCE = String.raw`№\s*\d+(?:\s*[–-]\s*\d+)?`;
 // «блок» or «вопрос» in any form, then a number or several: «блоки №4, №7 и №9».
+// No lookbehind: Safari before 16.4 rejects it, and the whole bundle fails to load.
 const MENTION = new RegExp(
-  String.raw`(?<![а-яё])(?:блок|вопрос)(?:а|у|ом|е|и|ы|ов|ам|ами|ах)?\s*(${REFERENCE}(?:\s*(?:,|и)\s*${REFERENCE})*)`,
+  String.raw`(?:^|[^а-яё])(?:блок|вопрос)(?:а|у|ом|е|и|ы|ов|ам|ами|ах)?\s*(${REFERENCE}(?:\s*(?:,|и)\s*${REFERENCE})*)`,
   'giu',
 );
 

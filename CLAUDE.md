@@ -86,6 +86,10 @@ git SHA it was built from: images are tagged `localhost/psa-api:<sha>` and `loca
   In a block's wording and rationale only «блок № N» and «вопрос № N» count.
 - `apps/api/Dockerfile` installs Chromium with a pinned `playwright-core@<version>`; it must equal the
   `playwright-core` version in `apps/api/package.json`.
+- The web app supports Safari 14 and later: that is Vite's default build target, `vite.config.ts` sets
+  none, and a Vite upgrade may raise it. Vite rewrites syntax only: newer methods (`Array.prototype.at`)
+  and regular expression features reach the browser as written. A lookbehind (Safari 16.4+) leaves the
+  whole site blank; CI fails if the bundle contains one.
 - `client_max_body_size` in `apps/web/nginx.conf` must stay above `MAX_TEST_IMPORT_BYTES` in the API, or
   nginx rejects a test report before the API sees it.
 - `db:seed:demo` (`apps/api/src/seed/demo.run.ts`) recreates the demo case and sets the demo

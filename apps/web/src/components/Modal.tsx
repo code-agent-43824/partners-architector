@@ -16,7 +16,7 @@ function keepFocusInside(dialog: HTMLElement, event: KeyboardEvent): void {
     (item) => !item.matches(':disabled'),
   );
   const first = items[0];
-  const last = items.at(-1);
+  const last = items[items.length - 1];
   const active = document.activeElement;
   const leaving = event.shiftKey ? active === first || active === dialog : active === last;
   if (!first || !last) {

@@ -72,6 +72,15 @@ jobs:
       - name: Build
         run: pnpm build
 
+      # Safari before 16.4 rejects a lookbehind, which leaves the whole site blank.
+      - name: No regular expression lookbehind in the web bundle
+        run: |
+          ls apps/web/dist/assets/*.js
+          if grep -rnoE '.{0,40}\(\?<[=!].{0,40}' apps/web/dist; then
+            echo "::error::apps/web/dist contains a regular expression lookbehind"
+            exit 1
+          fi
+
   # A job of its own: it waits out the login rate limit, so it runs alongside.
   e2e:
     runs-on: ubuntu-latest
