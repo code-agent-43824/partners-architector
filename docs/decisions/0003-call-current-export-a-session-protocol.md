@@ -1,6 +1,6 @@
 # 0003 — Call the current export a partnership session protocol
 
-- **Status:** Accepted
+- **Status:** Accepted; the future direction is superseded by [ADR 0005](0005-assistant-not-agreement-generator.md)
 - **Date:** 2026-08-24
 - **Decider:** Repository owner (Kirill Mescheryakov)
 
@@ -23,6 +23,9 @@ Name the artifact produced by the current implementation **«Протокол
 The protocol records captured formulations, statuses, confirmations, shares,
 and other session results.
 
+> **Superseded 2026-12-24 by [ADR 0005](0005-assistant-not-agreement-generator.md):**
+> the paragraph below no longer applies; the product does not generate an agreement.
+
 Keep generation of a finished partnership agreement as a product direction.
 It will be based on a reviewed and enriched protocol and may later include
 additional checks, architect/AI drafting, legal mapping, and human approval.
@@ -35,6 +38,7 @@ implementation identifiers, not a user-facing claim.
 
 - Current user-facing copy must say «протокол», not «соглашение».
 - Exported files use `session-protocol-YYYY-MM-DD.pdf|docx`.
-- Product requirements may still describe a finished agreement as a future
-  target, but must distinguish that target from the artifact available today.
+- ~~Product requirements may still describe a finished agreement as a future
+  target, but must distinguish that target from the artifact available today.~~
+  Superseded by ADR 0005.
 - No route, schema, or data migration is required.

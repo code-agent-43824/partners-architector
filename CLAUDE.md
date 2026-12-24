@@ -106,9 +106,11 @@ Made by the owner; do not reopen them (AGENTS.md §8).
   2 is checked only when a session starts, so a partnership may temporarily have 0–1.
 - A clause version is snapshotted on the transition to "agreed", on an explicit "save version", and
   before a rollback — not on autosave, which would create too many versions.
-- The current export is called a "partnership session protocol", not an agreement; a finished
-  agreement stays a future direction (ADR 0003). Reason: the demo showed that answers alone may not
-  yield a finished agreement.
+- The product assists the architect; it does not generate the partnership agreement or a draft of it
+  (ADR 0005, which supersedes that direction in ADR 0003). The wording and the agreement stay with the
+  architect. The export is called a "partnership session protocol"; the protocol and the legalization
+  checklist stay, being routine. AI drafting and rephrasing (FR-10.1, FR-10.2) is an open question:
+  neither remove nor build it before the owner decides.
 - Partner cabinets open by a secret link without login (ADR 0004).
 - Development was re-sequenced around the demo: protocol assembly and PDF/DOCX export were pulled
   forward; the Gritz calculator (stage 2) and the authority matrix (stage 3) come after the demo
